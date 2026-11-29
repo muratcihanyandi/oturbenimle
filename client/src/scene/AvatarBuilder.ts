@@ -21,9 +21,9 @@ export interface AvatarRig {
   targetRotY: number;
 }
 
-const SHIRT_COLORS = [0x2563eb, 0x7c3aed, 0x059669, 0xe11d48, 0xd97706, 0x0ea5e9, 0xec4899, 0x10b981];
-const HAIR_COLORS = [0x3b2314, 0x18181b, 0x92400e, 0xd97706, 0x57534e];
-const SKIN_TONES = [0xfcd5b5, 0xf3c6a5, 0xe5b28a];
+const SHIRT_COLORS = [0x3b82f6, 0x8b5cf6, 0x10b981, 0xf43f5e, 0xf59e0b, 0x0ea5e9, 0xec4899, 0x22c55e];
+const HAIR_COLORS = [0x4a2c18, 0x18181b, 0x92400e, 0xd97706, 0x57534e];
+const SKIN_TONES = [0xfad0b0, 0xf5c29b, 0xecc09d];
 
 function hashString(str: string): number {
   let h = 2166136261;
@@ -36,53 +36,68 @@ function hashString(str: string): number {
 
 function createPixelFaceTexture(skinHex: number, hairHex: number, hasGlasses: boolean, gender: Gender): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 16;
-  canvas.height = 16;
+  canvas.width = 32;
+  canvas.height = 32;
   const ctx = canvas.getContext('2d')!;
 
   const skin = `#${skinHex.toString(16).padStart(6, '0')}`;
   const hair = `#${hairHex.toString(16).padStart(6, '0')}`;
 
   ctx.fillStyle = skin;
-  ctx.fillRect(0, 0, 16, 16);
+  ctx.fillRect(0, 0, 32, 32);
 
-  // Hair fringe at top
+  // Hair fringe at top & side locks
   ctx.fillStyle = hair;
-  ctx.fillRect(0, 0, 16, 3);
+  ctx.fillRect(0, 0, 32, 6);
   if (gender === 'female') {
-    ctx.fillRect(0, 3, 2, 10);
-    ctx.fillRect(14, 3, 2, 10);
+    ctx.fillRect(0, 6, 3, 20);
+    ctx.fillRect(29, 6, 3, 20);
   } else {
-    ctx.fillRect(0, 3, 1, 4);
-    ctx.fillRect(15, 3, 1, 4);
+    ctx.fillRect(0, 6, 2, 8);
+    ctx.fillRect(30, 6, 2, 8);
   }
 
-  // Eyes (2x2 pixel blocks)
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(4, 7, 2, 2);
-  ctx.fillRect(10, 7, 2, 2);
+  // Eyebrows
+  ctx.fillStyle = hair;
+  ctx.fillRect(7, 11, 5, 2);
+  ctx.fillRect(20, 11, 5, 2);
 
-  // Eye highlights
+  // Clean eyes: white sclera + dark navy pupil
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect(4, 7, 1, 1);
-  ctx.fillRect(10, 7, 1, 1);
+  ctx.fillRect(7, 14, 5, 4);
+  ctx.fillRect(20, 14, 5, 4);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(9, 14, 3, 4);
+  ctx.fillRect(20, 14, 3, 4);
+
+  // Eye catchlights
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(9, 14, 1, 1);
+  ctx.fillRect(20, 14, 1, 1);
 
   if (hasGlasses) {
     ctx.fillStyle = '#1e293b';
-    ctx.fillRect(3, 6, 4, 1);
-    ctx.fillRect(9, 6, 4, 1);
-    ctx.fillRect(7, 7, 2, 1);
-    ctx.fillRect(3, 9, 4, 1);
-    ctx.fillRect(9, 9, 4, 1);
+    // Top & bottom rims around eye box without blocking pupils
+    ctx.fillRect(6, 13, 7, 1);
+    ctx.fillRect(19, 13, 7, 1);
+    ctx.fillRect(6, 18, 7, 1);
+    ctx.fillRect(19, 18, 7, 1);
+    // Outer sides & bridge
+    ctx.fillRect(6, 14, 1, 4);
+    ctx.fillRect(12, 14, 1, 4);
+    ctx.fillRect(19, 14, 1, 4);
+    ctx.fillRect(25, 14, 1, 4);
+    ctx.fillRect(13, 15, 6, 1);
   }
 
-  // Rosy cheeks + smile
-  ctx.fillStyle = '#fca5a5';
-  ctx.fillRect(2, 10, 2, 1);
-  ctx.fillRect(12, 10, 2, 1);
+  // Rosy cheeks + gentle mouth
+  ctx.fillStyle = '#fda4af';
+  ctx.fillRect(5, 20, 3, 2);
+  ctx.fillRect(24, 20, 3, 2);
 
   ctx.fillStyle = gender === 'female' ? '#e11d48' : '#7c2d12';
-  ctx.fillRect(6, 12, 4, 1);
+  ctx.fillRect(13, 24, 6, 2);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = THREE.NearestFilter;

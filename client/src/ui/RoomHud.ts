@@ -198,14 +198,14 @@ export class RoomHud {
     if (this.currentSnapshot.env === 'club') {
       this.djTrackTitle.textContent = `▶ ${cinema.title}`;
       this.currentDjVideoId = cinema.videoId;
-      this.mountYouTubeIframe(this.djPlayerFrame, cinema.videoId, this.djMuted);
+      this.mountYouTubeIframe(this.djPlayerFrame, cinema.videoId, this.djMuted, cinema.startedAt);
       return;
     }
 
     if (this.currentSnapshot.env === 'campfire' && autoOpenMovie) {
       this.movieTitle.textContent = `🎬 ${cinema.startedBy}: ${cinema.title}`;
       this.movieOverlay.classList.remove('hidden');
-      this.mountYouTubeIframe(this.moviePlayerFrame, cinema.videoId, false);
+      this.mountYouTubeIframe(this.moviePlayerFrame, cinema.videoId, false, cinema.startedAt);
     }
   }
 
@@ -346,7 +346,7 @@ export class RoomHud {
       cafe: '☕ Kafe odasına hoş geldin! Karşındaki kişiyle sohbet edebilir, menüden ikram gönderebilir veya arka duvardaki tahtaya çizim bırakabilirsin.',
       beach:
         '🌊 Sahilde Bank ortamına hoş geldin! Kalkıp sahilde gezebilir, "Balık Tut" veya "Martıya Simit At" butonlarını kullanabilirsin.',
-      club: '🪩 Gece Kulübüne hoş geldin! Sol alttaki joystick veya WASD ile pistte gezebilir, sağ üstten DJ parçasını değiştirebilirsin.',
+      club: '🪩 Gece Kulübüne hoş geldin! Sol alttaki joystick veya WASD ile pistte gezebilir, sol üstten DJ parçasını değiştirebilirsin.',
     };
     this.appendSystem({
       id: 'welcome',
@@ -530,11 +530,13 @@ export class RoomHud {
     this.modalBackdrop.innerHTML = '';
   }
 
-  private mountYouTubeIframe(container: HTMLElement, videoId: string, muted: boolean): void {
+  private mountYouTubeIframe(container: HTMLElement, videoId: string, muted: boolean, startedAt?: number): void {
     const muteParam = muted ? '1' : '0';
-    container.innerHTML = `<iframe class="w-full h-full border-0" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+    const startSec = startedAt ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0;
+    const startParam = startSec > 2 ? `&start=${startSec}` : '';
+    container.innerHTML = `<iframe class="w-full h-full border-0" title="YouTube video player" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(
       videoId
-    )}?autoplay=1&mute=${muteParam}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+    )}?autoplay=1&mute=${muteParam}&playsinline=1&rel=0${startParam}" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
   }
 
   private scrollFeed(): void {

@@ -26,9 +26,9 @@ export interface ClubTrack {
 }
 
 export const DEFAULT_CLUB_PLAYLIST: ClubTrack[] = [
-  { videoId: '5qap5aO4i9A', title: 'Gece Kulübü Mix — Deep House & Synth' },
-  { videoId: 'jfKfPfyJRdk', title: 'Lo-Fi Chill Night Beats' },
-  { videoId: '4xDzrJKXOOY', title: 'Synthwave Neon Night Radio' },
+  { videoId: 'jfKfPfyJRdk', title: 'Lofi Girl — Beats to Relax/Chill' },
+  { videoId: '4xDzrJKXOOY', title: 'Synthwave Radio — Neon Night Beats' },
+  { videoId: 'a58xaPrYhcQ', title: 'Kulüp Mix — YAMA' },
 ];
 
 export const CAMPFIRE_SEAT_RADIUS = 3.3;

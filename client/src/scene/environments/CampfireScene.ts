@@ -10,22 +10,92 @@ export interface CampfireSceneHandle {
   dispose: () => void;
 }
 
+function createGrassTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#183624';
+  ctx.fillRect(0, 0, 128, 128);
+
+  const shades = ['#1c3f2a', '#153020', '#214830', '#1a3a26'];
+  for (let i = 0; i < 650; i++) {
+    ctx.fillStyle = shades[i % shades.length];
+    const x = (i * 37) % 128;
+    const y = (i * 53) % 128;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(12, 12);
+  tex.magFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function drawScreenCanvas(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  cinema: CinemaState | null
+): void {
+  ctx.fillStyle = '#0d1322';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, w - 16, h - 16);
+
+  // Red YouTube badge
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.roundRect(w / 2 - 42, h / 2 - 68, 84, 54, 14);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(w / 2 - 11, h / 2 - 53);
+  ctx.lineTo(w / 2 - 11, h / 2 - 29);
+  ctx.lineTo(w / 2 + 15, h / 2 - 41);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fde68a';
+  ctx.font = 'bold 22px monospace';
+  if (cinema) {
+    ctx.fillText(`▶ ${cinema.title.slice(0, 32)}`, w / 2, h / 2 + 24);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '16px monospace';
+    ctx.fillText(`Başlatan: ${cinema.startedBy}`, w / 2, h / 2 + 56);
+  } else {
+    ctx.fillText('Dokun, YouTube linki at', w / 2, h / 2 + 24);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '17px monospace';
+    ctx.fillText('beraber izleyelim', w / 2, h / 2 + 54);
+  }
+}
+
 function createPineTree(scale = 1): THREE.Group {
   const tree = new THREE.Group();
   const trunk = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42 * scale, 1.4 * scale, 0.42 * scale),
-    new THREE.MeshLambertMaterial({ color: 0x5c3a21 })
+    new THREE.CylinderGeometry(0.18 * scale, 0.24 * scale, 1.45 * scale, 6),
+    new THREE.MeshLambertMaterial({ color: 0x6b3e26, flatShading: true })
   );
-  trunk.position.y = 0.7 * scale;
+  trunk.position.y = 0.72 * scale;
+  trunk.castShadow = true;
   tree.add(trunk);
 
   const leafColors = [0x14532d, 0x166534, 0x15803d];
   for (let i = 0; i < 3; i++) {
     const cone = new THREE.Mesh(
-      new THREE.ConeGeometry((1.55 - i * 0.35) * scale, 1.9 * scale, 6),
-      new THREE.MeshLambertMaterial({ color: leafColors[i] })
+      new THREE.ConeGeometry((1.55 - i * 0.35) * scale, 1.9 * scale, 7),
+      new THREE.MeshLambertMaterial({ color: leafColors[i], flatShading: true })
     );
     cone.position.y = (1.9 + i * 1.15) * scale;
+    cone.castShadow = true;
     tree.add(cone);
   }
   return tree;
@@ -35,23 +105,26 @@ function createTent(colorHex: number): THREE.Group {
   const tent = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.ConeGeometry(1.55, 1.75, 4),
-    new THREE.MeshLambertMaterial({ color: colorHex })
+    new THREE.MeshLambertMaterial({ color: colorHex, flatShading: true })
   );
   body.position.y = 0.87;
   body.rotation.y = Math.PI / 4;
+  body.castShadow = true;
   tent.add(body);
   return tent;
 }
 
 function createChair(): THREE.Group {
   const chair = new THREE.Group();
-  const woodMat = new THREE.MeshLambertMaterial({ color: 0x7c4a26 });
+  const woodMat = new THREE.MeshLambertMaterial({ color: 0x8b5328 });
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.1, 0.65), woodMat);
   seat.position.y = 0.42;
+  seat.castShadow = true;
   chair.add(seat);
 
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.7, 0.1), woodMat);
-  back.position.set(0, 0.78, -0.28);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.72, 0.1), woodMat);
+  back.position.set(0, 0.79, -0.28);
+  back.castShadow = true;
   chair.add(back);
 
   const legGeo = new THREE.BoxGeometry(0.08, 0.42, 0.08);
@@ -64,6 +137,7 @@ function createChair(): THREE.Group {
   for (const [lx, lz] of offsets) {
     const leg = new THREE.Mesh(legGeo, woodMat);
     leg.position.set(lx, 0.21, lz);
+    leg.castShadow = true;
     chair.add(leg);
   }
   return chair;
@@ -72,33 +146,61 @@ function createChair(): THREE.Group {
 export function buildCampfireScene(onClickCinema: () => void): CampfireSceneHandle {
   const group = new THREE.Group();
 
-  // Night forest atmosphere
-  const ambient = new THREE.AmbientLight(0x334155, 1.35);
+  // Balanced night lighting (explicit decay = 1 for Three.js r170+)
+  const ambient = new THREE.AmbientLight(0x9fb8d8, 1.35);
   group.add(ambient);
 
-  const moonLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
-  moonLight.position.set(-10, 18, -12);
+  const hemi = new THREE.HemisphereLight(0x6488b8, 0x1e3f28, 1.15);
+  group.add(hemi);
+
+  const moonLight = new THREE.DirectionalLight(0xdbeafe, 0.85);
+  moonLight.position.set(-10, 18, 10);
+  moonLight.castShadow = true;
+  moonLight.shadow.mapSize.set(1024, 1024);
+  moonLight.shadow.camera.near = 1;
+  moonLight.shadow.camera.far = 45;
+  moonLight.shadow.camera.left = -14;
+  moonLight.shadow.camera.right = 14;
+  moonLight.shadow.camera.top = 14;
+  moonLight.shadow.camera.bottom = -14;
   group.add(moonLight);
 
-  const fireLight = new THREE.PointLight(0xf97316, 4.5, 22);
-  fireLight.position.set(0, 1.4, 0);
+  const fireLight = new THREE.PointLight(0xff8c2b, 7.5, 28, 1);
+  fireLight.position.set(0, 1.5, 0);
+  fireLight.castShadow = true;
+  fireLight.shadow.mapSize.set(512, 512);
   group.add(fireLight);
 
-  // Ground
+  const mangalLight = new THREE.PointLight(0xff5522, 2.8, 10, 1);
+  mangalLight.position.set(-4.6, 1.1, 1.5);
+  group.add(mangalLight);
+
+  // Textured grass ground + clearing ring
+  const grassTex = createGrassTexture();
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(32, 32),
-    new THREE.MeshLambertMaterial({ color: 0x162a20 })
+    new THREE.CircleGeometry(34, 40),
+    new THREE.MeshLambertMaterial({ map: grassTex })
   );
   ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
   group.add(ground);
+
+  const clearing = new THREE.Mesh(
+    new THREE.CircleGeometry(4.4, 24),
+    new THREE.MeshLambertMaterial({ color: 0x26291e })
+  );
+  clearing.rotation.x = -Math.PI / 2;
+  clearing.position.y = 0.01;
+  clearing.receiveShadow = true;
+  group.add(clearing);
 
   // Stars
   const starGeo = new THREE.BufferGeometry();
   const starVerts: number[] = [];
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 260; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.random() * Math.PI * 0.42;
-    const r = 42;
+    const r = 44;
     starVerts.push(
       r * Math.sin(phi) * Math.cos(theta),
       r * Math.cos(phi) + 6,
@@ -106,40 +208,108 @@ export function buildCampfireScene(onClickCinema: () => void): CampfireSceneHand
     );
   }
   starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
-  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xf8fafc, size: 0.25 }));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xfef9c3, size: 0.28 }));
   group.add(stars);
 
-  // Stone ring + logs
-  const stoneMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+  // Stone ring
+  const stoneMat = new THREE.MeshLambertMaterial({ color: 0x7c8a9e, flatShading: true });
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
-    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), stoneMat);
-    stone.position.set(Math.cos(a) * 0.95, 0.14, Math.sin(a) * 0.95);
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.25, 0), stoneMat);
+    stone.position.set(Math.cos(a) * 0.96, 0.14, Math.sin(a) * 0.96);
+    stone.rotation.set(i * 0.4, i * 0.8, 0);
+    stone.castShadow = true;
+    stone.receiveShadow = true;
     group.add(stone);
   }
 
-  const logMat = new THREE.MeshLambertMaterial({ color: 0x5c3317 });
-  for (let i = 0; i < 3; i++) {
-    const log = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.1), logMat);
-    log.position.y = 0.14;
-    log.rotation.y = (i * Math.PI) / 3;
+  // Glowing ember coal bed + crossed cylindrical logs
+  const coalBed = new THREE.Mesh(
+    new THREE.CircleGeometry(0.66, 12),
+    new THREE.MeshBasicMaterial({ color: 0xea580c })
+  );
+  coalBed.rotation.x = -Math.PI / 2;
+  coalBed.position.y = 0.03;
+  group.add(coalBed);
+
+  const logMat = new THREE.MeshLambertMaterial({ color: 0x5c3317, flatShading: true });
+  for (let i = 0; i < 4; i++) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.18, 6), logMat);
+    log.position.y = 0.13;
+    log.rotation.z = Math.PI / 2 - 0.12;
+    log.rotation.y = (i * Math.PI) / 4;
+    log.castShadow = true;
     group.add(log);
   }
 
-  // Voxel flames
-  const flameOuter = new THREE.Mesh(
-    new THREE.BoxGeometry(0.55, 0.95, 0.55),
-    new THREE.MeshBasicMaterial({ color: 0xea580c })
-  );
-  flameOuter.position.y = 0.6;
-  group.add(flameOuter);
+  // Multi-layered tapered organic flame tongues (non-square)
+  interface FlameTongue {
+    mesh: THREE.Mesh;
+    baseY: number;
+    speed: number;
+    phase: number;
+    swayAmp: number;
+  }
+  const flames: FlameTongue[] = [];
+  const flameSpecs: Array<{ r: number; h: number; x: number; z: number; color: number; opacity: number; speed: number }> = [
+    { r: 0.44, h: 1.05, x: 0, z: 0, color: 0xea580c, opacity: 0.9, speed: 9.5 },
+    { r: 0.34, h: 0.88, x: 0.15, z: 0.1, color: 0xf97316, opacity: 0.92, speed: 11.2 },
+    { r: 0.32, h: 0.84, x: -0.16, z: 0.08, color: 0xf97316, opacity: 0.92, speed: 12.1 },
+    { r: 0.3, h: 0.78, x: 0.06, z: -0.16, color: 0xfb923c, opacity: 0.88, speed: 10.4 },
+    { r: 0.25, h: 0.68, x: -0.08, z: -0.1, color: 0xfacc15, opacity: 0.95, speed: 13.0 },
+    { r: 0.22, h: 0.56, x: 0.05, z: 0.04, color: 0xfef08a, opacity: 0.98, speed: 14.5 },
+    { r: 0.18, h: 0.42, x: 0, z: 0, color: 0xffffff, opacity: 0.85, speed: 15.2 },
+  ];
 
-  const flameInner = new THREE.Mesh(
-    new THREE.BoxGeometry(0.34, 0.65, 0.34),
-    new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-  );
-  flameInner.position.y = 0.52;
-  group.add(flameInner);
+  flameSpecs.forEach((spec, idx) => {
+    const geom = new THREE.ConeGeometry(spec.r, spec.h, 5);
+    const mat = new THREE.MeshBasicMaterial({
+      color: spec.color,
+      transparent: true,
+      opacity: spec.opacity,
+    });
+    const mesh = new THREE.Mesh(geom, mat);
+    const baseY = 0.18 + spec.h * 0.42;
+    mesh.position.set(spec.x, baseY, spec.z);
+    mesh.rotation.y = idx * 0.9;
+    group.add(mesh);
+    flames.push({ mesh, baseY, speed: spec.speed, phase: idx * 1.3, swayAmp: 0.12 });
+  });
+
+  // Rising glowing ember sparks
+  interface Spark {
+    mesh: THREE.Mesh;
+    age: number;
+    life: number;
+    angle: number;
+    radius: number;
+    speedY: number;
+  }
+  const sparks: Spark[] = [];
+  const sparkGeo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
+  for (let i = 0; i < 18; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: i % 2 === 0 ? 0xfacc15 : 0xf97316,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const mesh = new THREE.Mesh(sparkGeo, mat);
+    group.add(mesh);
+    sparks.push({
+      mesh,
+      age: Math.random() * 2.2,
+      life: 1.6 + Math.random() * 1.2,
+      angle: Math.random() * Math.PI * 2,
+      radius: 0.12 + Math.random() * 0.35,
+      speedY: 0.75 + Math.random() * 0.75,
+    });
+  }
+
+  // Animated falling log (for "Odun At")
+  const fallingLog = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.9, 6), logMat);
+  fallingLog.rotation.z = Math.PI / 2;
+  fallingLog.visible = false;
+  group.add(fallingLog);
 
   // 8 chairs around fire
   for (let i = 0; i < 8; i++) {
@@ -150,47 +320,93 @@ export function buildCampfireScene(onClickCinema: () => void): CampfireSceneHand
     group.add(chair);
   }
 
-  // Mangal (BBQ grill)
+  // Detailed Mangal (BBQ grill with grates, skewers, coals, and rising smoke)
   const grillGroup = new THREE.Group();
   grillGroup.position.set(-4.6, 0, 1.5);
   const grillBody = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 0.3, 0.6),
-    new THREE.MeshLambertMaterial({ color: 0x334155 })
+    new THREE.BoxGeometry(1.15, 0.3, 0.65),
+    new THREE.MeshLambertMaterial({ color: 0x1e293b })
   );
   grillBody.position.y = 0.72;
+  grillBody.castShadow = true;
   grillGroup.add(grillBody);
+
   const coalGlow = new THREE.Mesh(
-    new THREE.BoxGeometry(0.95, 0.08, 0.45),
-    new THREE.MeshBasicMaterial({ color: 0xef4444 })
+    new THREE.BoxGeometry(1.0, 0.08, 0.5),
+    new THREE.MeshBasicMaterial({ color: 0xf97316 })
   );
-  coalGlow.position.y = 0.88;
+  coalGlow.position.y = 0.87;
   grillGroup.add(coalGlow);
+
+  // Grate bars + skewers
+  const grateMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+  for (let g = -0.4; g <= 0.4; g += 0.16) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.54), grateMat);
+    bar.position.set(g, 0.92, 0);
+    grillGroup.add(bar);
+  }
+  const meatMat = new THREE.MeshLambertMaterial({ color: 0x991b1b });
+  for (let s = -0.32; s <= 0.32; s += 0.22) {
+    const meat = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.32), meatMat);
+    meat.position.set(s, 0.95, 0);
+    grillGroup.add(meat);
+  }
+
   for (const [gx, gz] of [
-    [-0.45, -0.22],
-    [0.45, -0.22],
-    [-0.45, 0.22],
-    [0.45, 0.22],
+    [-0.46, -0.24],
+    [0.46, -0.24],
+    [-0.46, 0.24],
+    [0.46, 0.24],
   ]) {
     const leg = new THREE.Mesh(
       new THREE.BoxGeometry(0.08, 0.7, 0.08),
-      new THREE.MeshLambertMaterial({ color: 0x1e293b })
+      new THREE.MeshLambertMaterial({ color: 0x334155 })
     );
     leg.position.set(gx, 0.35, gz);
+    leg.castShadow = true;
     grillGroup.add(leg);
+  }
+
+  interface SmokePuff {
+    mesh: THREE.Mesh;
+    age: number;
+    life: number;
+  }
+  const smokePuffs: SmokePuff[] = [];
+  const smokeGeo = new THREE.DodecahedronGeometry(0.18, 0);
+  for (let i = 0; i < 6; i++) {
+    const smat = new THREE.MeshBasicMaterial({
+      color: 0xcbd5e1,
+      transparent: true,
+      opacity: 0.35,
+    });
+    const puff = new THREE.Mesh(smokeGeo, smat);
+    grillGroup.add(puff);
+    smokePuffs.push({ mesh: puff, age: i * 0.45, life: 2.7 });
   }
   group.add(grillGroup);
 
-  // Outdoor cinema screen
+  // Outdoor cinema screen with procedural CanvasTexture
   const screenGroup = new THREE.Group();
   screenGroup.position.set(0, 3.1, -6.4);
   const frame = new THREE.Mesh(
     new THREE.BoxGeometry(6.4, 3.6, 0.22),
     new THREE.MeshLambertMaterial({ color: 0x1e293b })
   );
+  frame.castShadow = true;
   screenGroup.add(frame);
+
+  const screenCanvas = document.createElement('canvas');
+  screenCanvas.width = 512;
+  screenCanvas.height = 288;
+  const sctx = screenCanvas.getContext('2d')!;
+  drawScreenCanvas(sctx, screenCanvas.width, screenCanvas.height, null);
+  const screenTex = new THREE.CanvasTexture(screenCanvas);
+  screenTex.colorSpace = THREE.SRGBColorSpace;
+
   const surface = new THREE.Mesh(
     new THREE.PlaneGeometry(5.9, 3.2),
-    new THREE.MeshBasicMaterial({ color: 0x0b1020 })
+    new THREE.MeshBasicMaterial({ map: screenTex })
   );
   surface.position.z = 0.12;
   screenGroup.add(surface);
@@ -199,19 +415,20 @@ export function buildCampfireScene(onClickCinema: () => void): CampfireSceneHand
   for (const px of [-2.8, 2.8]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.2, 0.22), postMat);
     post.position.set(px, -1.7, 0);
+    post.castShadow = true;
     screenGroup.add(post);
   }
 
   const cinemaBtn = document.createElement('button');
   cinemaBtn.type = 'button';
   cinemaBtn.className = 'cinema-prompt-badge';
-  cinemaBtn.textContent = '🎬 Dokun, YouTube linki at / beraber izleyelim';
+  cinemaBtn.textContent = '🎬 Perdeyi Aç / YouTube Linki At';
   cinemaBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     onClickCinema();
   });
   const cinemaLabel = new CSS2DObject(cinemaBtn);
-  cinemaLabel.position.set(0, 0, 0.2);
+  cinemaLabel.position.set(0, -1.55, 0.2);
   screenGroup.add(cinemaLabel);
   group.add(screenGroup);
 
@@ -243,32 +460,86 @@ export function buildCampfireScene(onClickCinema: () => void): CampfireSceneHand
   const catMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
   const catBody = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.24, 0.22), catMat);
   catBody.position.y = 0.2;
+  catBody.castShadow = true;
   cat.add(catBody);
   const catHead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.22), catMat);
   catHead.position.set(0.24, 0.34, 0);
+  catHead.castShadow = true;
   cat.add(catHead);
   group.add(cat);
 
   let boostUntil = 0;
+  let logDropStart = 0;
 
   return {
     group,
     boostFire() {
-      boostUntil = Date.now() + 2500;
+      const now = Date.now();
+      boostUntil = now + 2600;
+      logDropStart = now;
     },
     updateCinemaLabel(cinema: CinemaState | null) {
+      drawScreenCanvas(sctx, screenCanvas.width, screenCanvas.height, cinema);
+      screenTex.needsUpdate = true;
       if (cinema) {
         cinemaBtn.textContent = `▶ ${cinema.title} (${cinema.startedBy}) — İzle / Değiştir`;
       } else {
-        cinemaBtn.textContent = '🎬 Dokun, YouTube linki at / beraber izleyelim';
+        cinemaBtn.textContent = '🎬 Perdeyi Aç / YouTube Linki At';
       }
     },
-    update(elapsed: number) {
-      const boosted = Date.now() < boostUntil ? 1.55 : 1;
-      const flicker = 0.9 + Math.sin(elapsed * 13) * 0.14 + Math.cos(elapsed * 21) * 0.08;
-      flameOuter.scale.set(1 * boosted, flicker * boosted, 1 * boosted);
-      flameInner.scale.set(1 * boosted, (flicker + 0.1) * boosted, 1 * boosted);
-      fireLight.intensity = (4.2 + Math.sin(elapsed * 11) * 0.8) * boosted;
+    update(elapsed: number, delta: number) {
+      const now = Date.now();
+      const boosted = now < boostUntil ? 1.55 : 1;
+
+      flames.forEach((f) => {
+        const stretch = 0.82 + Math.sin(elapsed * f.speed + f.phase) * 0.24;
+        const sway = Math.sin(elapsed * (f.speed * 0.6) + f.phase) * f.swayAmp;
+        f.mesh.scale.set(boosted * (0.95 + sway), stretch * boosted, boosted * (0.95 - sway));
+        f.mesh.position.y = f.baseY * (0.85 + stretch * 0.2) * (boosted > 1 ? 1.12 : 1);
+        f.mesh.rotation.z = sway;
+      });
+
+      fireLight.intensity = (7.2 + Math.sin(elapsed * 11) * 1.4 + Math.cos(elapsed * 19) * 0.7) * boosted;
+
+      sparks.forEach((s) => {
+        s.age += delta * (boosted > 1 ? 1.8 : 1);
+        if (s.age >= s.life) {
+          s.age = 0;
+          s.angle = Math.random() * Math.PI * 2;
+        }
+        const t = s.age / s.life;
+        const swirl = s.angle + t * 2.4;
+        s.mesh.position.set(
+          Math.cos(swirl) * s.radius * (1 + t * 0.8),
+          0.35 + t * 2.5 * (boosted > 1 ? 1.3 : 1),
+          Math.sin(swirl) * s.radius * (1 + t * 0.8)
+        );
+        (s.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t);
+      });
+
+      // Falling log animation
+      if (logDropStart > 0) {
+        const dropElapsed = (now - logDropStart) / 650;
+        if (dropElapsed < 1) {
+          fallingLog.visible = true;
+          fallingLog.position.set(0, 2.8 * (1 - dropElapsed * dropElapsed) + 0.2, 0);
+          fallingLog.rotation.x = dropElapsed * 4;
+        } else {
+          fallingLog.visible = false;
+          logDropStart = 0;
+        }
+      }
+
+      // Mangal smoke puffs
+      smokePuffs.forEach((p, idx) => {
+        p.age += delta;
+        if (p.age >= p.life) p.age = 0;
+        const t = p.age / p.life;
+        p.mesh.position.set(Math.sin(elapsed * 1.4 + idx) * 0.16, 1.05 + t * 1.7, Math.cos(elapsed + idx) * 0.12);
+        const sc = 0.7 + t * 1.35;
+        p.mesh.scale.set(sc, sc, sc);
+        (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.36 * (1 - t));
+      });
 
       const catAngle = elapsed * 0.22;
       cat.position.set(Math.cos(catAngle) * 5.2, 0, Math.sin(catAngle) * 5.2);
@@ -276,6 +547,8 @@ export function buildCampfireScene(onClickCinema: () => void): CampfireSceneHand
     },
     dispose() {
       cinemaBtn.remove();
+      grassTex.dispose();
+      screenTex.dispose();
     },
   };
 }

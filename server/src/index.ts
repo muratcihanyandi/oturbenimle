@@ -42,6 +42,12 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
 
   app.use(
     helmet({
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      crossOriginOpenerPolicy: false,
+      crossOriginEmbedderPolicy: false,
+      crossOriginResourcePolicy: false,
+      originAgentCluster: false,
+      hsts: false,
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
@@ -54,7 +60,6 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
           upgradeInsecureRequests: null,
         },
       },
-      crossOriginEmbedderPolicy: false,
     })
   );
   app.use(express.json({ limit: '16kb' }));

@@ -48,6 +48,10 @@ export class SceneManager {
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
     canvasContainer.appendChild(this.renderer.domElement);
 
     this.labelRenderer = new CSS2DRenderer();
@@ -81,29 +85,29 @@ export class SceneManager {
     this.currentEnv = env;
 
     if (env === 'campfire') {
-      this.scene.background = new THREE.Color(0x090e17);
-      this.scene.fog = new THREE.Fog(0x090e17, 16, 42);
+      this.scene.background = new THREE.Color(0x0b1220);
+      this.scene.fog = new THREE.Fog(0x0b1220, 22, 52);
       this.campfireHandle = buildCampfireScene(this.callbacks.onClickCinema);
       this.envRoot = this.campfireHandle.group;
       this.camera.position.set(0, 5.8, 9.5);
       this.controls.target.set(0, 1.1, -0.5);
     } else if (env === 'cafe') {
-      this.scene.background = new THREE.Color(0x1f140d);
-      this.scene.fog = new THREE.Fog(0x1f140d, 14, 30);
+      this.scene.background = new THREE.Color(0x2b190e);
+      this.scene.fog = new THREE.Fog(0x2b190e, 18, 36);
       this.cafeHandle = buildCafeScene(this.callbacks.onClickBoard);
       this.envRoot = this.cafeHandle.group;
       this.camera.position.set(0, 4.2, 6.2);
       this.controls.target.set(0, 1.2, -0.8);
     } else if (env === 'beach') {
-      this.scene.background = new THREE.Color(0x1e1b4b);
-      this.scene.fog = new THREE.Fog(0x2d1f3d, 22, 60);
+      this.scene.background = new THREE.Color(0x2b1e4a);
+      this.scene.fog = new THREE.Fog(0x4c2a4f, 28, 70);
       this.beachHandle = buildBeachScene();
       this.envRoot = this.beachHandle.group;
       this.camera.position.set(0, 3.8, 6.8);
       this.controls.target.set(0, 1.2, -2.5);
     } else {
-      this.scene.background = new THREE.Color(0x090612);
-      this.scene.fog = new THREE.Fog(0x090612, 16, 36);
+      this.scene.background = new THREE.Color(0x0d081c);
+      this.scene.fog = new THREE.Fog(0x0d081c, 20, 44);
       this.clubHandle = buildClubScene();
       this.envRoot = this.clubHandle.group;
       this.camera.position.set(0, 5.4, 8.8);

@@ -276,3 +276,10 @@ body {
     transform: translateY(0) scale(1);
   }
 }
+
+.hidden,
+#top-hud.hidden,
+#mobile-joystick-zone.hidden,
+.hud-btn.hidden {
+  display: none !important;
+}

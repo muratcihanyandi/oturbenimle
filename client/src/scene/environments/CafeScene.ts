@@ -33,15 +33,24 @@ function drawDefaultChalkboard(ctx: CanvasRenderingContext2D, w: number, h: numb
 export function buildCafeScene(onClickBoard: () => void): CafeSceneHandle {
   const group = new THREE.Group();
 
-  const ambient = new THREE.AmbientLight(0xfde68a, 0.75);
+  const ambient = new THREE.AmbientLight(0xfff3d6, 1.3);
   group.add(ambient);
 
-  const chandelierLight = new THREE.PointLight(0xfbbf24, 3.2, 18);
-  chandelierLight.position.set(0, 4.2, 0);
+  const hemi = new THREE.HemisphereLight(0xffedd5, 0x78350f, 1.0);
+  group.add(hemi);
+
+  const fillLight = new THREE.DirectionalLight(0xfffbeb, 0.85);
+  fillLight.position.set(5, 10, 6);
+  fillLight.castShadow = true;
+  fillLight.shadow.mapSize.set(1024, 1024);
+  group.add(fillLight);
+
+  const chandelierLight = new THREE.PointLight(0xfbbf24, 6.0, 24, 1);
+  chandelierLight.position.set(0, 4.1, 0);
   group.add(chandelierLight);
 
-  const candleLight = new THREE.PointLight(0xf97316, 1.8, 6);
-  candleLight.position.set(0, 1.15, 0);
+  const candleLight = new THREE.PointLight(0xff922b, 3.0, 10, 1);
+  candleLight.position.set(0, 1.25, 0);
   group.add(candleLight);
 
   // Checkered floor (orange/brown tiles)
@@ -60,26 +69,30 @@ export function buildCafeScene(onClickBoard: () => void): CafeSceneHandle {
   floorTex.wrapT = THREE.RepeatWrapping;
   floorTex.repeat.set(3, 3);
   floorTex.magFilter = THREE.NearestFilter;
+  floorTex.colorSpace = THREE.SRGBColorSpace;
 
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(14, 14),
     new THREE.MeshLambertMaterial({ map: floorTex })
   );
   floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
   group.add(floor);
 
-  // Walls
-  const wallMat = new THREE.MeshLambertMaterial({ color: 0x3b2314 });
+  // Warm wood back wall
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0x5c3a21 });
   const backWall = new THREE.Mesh(new THREE.BoxGeometry(14, 6, 0.3), wallMat);
   backWall.position.set(0, 3, -5.5);
+  backWall.receiveShadow = true;
   group.add(backWall);
 
   // Bookshelves
-  const shelfMat = new THREE.MeshLambertMaterial({ color: 0x5c3317 });
+  const shelfMat = new THREE.MeshLambertMaterial({ color: 0x7c4a26 });
   const bookColors = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0xa855f7];
   for (const sx of [-4.2, 4.2]) {
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.6, 0.55), shelfMat);
     shelf.position.set(sx, 1.8, -5.1);
+    shelf.castShadow = true;
     group.add(shelf);
     for (let row = 0; row < 3; row++) {
       for (let b = 0; b < 6; b++) {
@@ -101,6 +114,7 @@ export function buildCafeScene(onClickBoard: () => void): CafeSceneHandle {
   drawDefaultChalkboard(bctx, boardCanvas.width, boardCanvas.height);
 
   const boardTex = new THREE.CanvasTexture(boardCanvas);
+  boardTex.colorSpace = THREE.SRGBColorSpace;
   const boardMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(3.8, 2.15),
     new THREE.MeshBasicMaterial({ map: boardTex })
@@ -120,17 +134,28 @@ export function buildCafeScene(onClickBoard: () => void): CafeSceneHandle {
   boardLabel.position.set(0, 1.45, -5.2);
   group.add(boardLabel);
 
-  // Central square table + candle + 2 chairs
-  const tableMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+  // Central square table + candle + coffee cups + 2 legged chairs
+  const tableMat = new THREE.MeshLambertMaterial({ color: 0xe68a1e });
   const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 1.5), tableMat);
   tableTop.position.set(0, 0.78, 0);
+  tableTop.castShadow = true;
+  tableTop.receiveShadow = true;
   group.add(tableTop);
   const tableLeg = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.78, 0.22),
+    new THREE.BoxGeometry(0.24, 0.78, 0.24),
     new THREE.MeshLambertMaterial({ color: 0x451a03 })
   );
   tableLeg.position.set(0, 0.39, 0);
+  tableLeg.castShadow = true;
   group.add(tableLeg);
+
+  // Coffee cups
+  const cupMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+  for (const cupX of [-0.36, 0.36]) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.14, 8), cupMat);
+    cup.position.set(cupX, 0.91, 0.18);
+    group.add(cup);
+  }
 
   const candle = new THREE.Mesh(
     new THREE.CylinderGeometry(0.06, 0.06, 0.18, 8),
@@ -140,23 +165,38 @@ export function buildCafeScene(onClickBoard: () => void): CafeSceneHandle {
   group.add(candle);
 
   const candleFlame = new THREE.Mesh(
-    new THREE.SphereGeometry(0.05, 8, 8),
+    new THREE.SphereGeometry(0.055, 8, 8),
     new THREE.MeshBasicMaterial({ color: 0xfacc15 })
   );
   candleFlame.position.set(0, 1.07, 0);
   group.add(candleFlame);
 
-  const chairMat = new THREE.MeshLambertMaterial({ color: 0x7c4a26 });
+  const chairMat = new THREE.MeshLambertMaterial({ color: 0x8b5328 });
   for (const cx of [-1.15, 1.15]) {
-    const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.1, 0.62), chairMat);
+    const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.1, 0.64), chairMat);
     chairSeat.position.set(cx, 0.42, 0);
+    chairSeat.castShadow = true;
     group.add(chairSeat);
-    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.68, 0.62), chairMat);
-    chairBack.position.set(cx < 0 ? cx - 0.26 : cx + 0.26, 0.76, 0);
+    const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.7, 0.64), chairMat);
+    chairBack.position.set(cx < 0 ? cx - 0.27 : cx + 0.27, 0.77, 0);
+    chairBack.castShadow = true;
     group.add(chairBack);
+
+    const legGeo = new THREE.BoxGeometry(0.08, 0.42, 0.08);
+    for (const [ox, oz] of [
+      [-0.24, -0.24],
+      [0.24, -0.24],
+      [-0.24, 0.24],
+      [0.24, 0.24],
+    ]) {
+      const leg = new THREE.Mesh(legGeo, chairMat);
+      leg.position.set(cx + ox, 0.21, oz);
+      leg.castShadow = true;
+      group.add(leg);
+    }
   }
 
-  // Hanging chandelier
+  // Hanging chandelier with glowing bulb
   const cord = new THREE.Mesh(
     new THREE.CylinderGeometry(0.03, 0.03, 1.8, 6),
     new THREE.MeshLambertMaterial({ color: 0x1e293b })
@@ -165,10 +205,16 @@ export function buildCafeScene(onClickBoard: () => void): CafeSceneHandle {
   group.add(cord);
   const shade = new THREE.Mesh(
     new THREE.ConeGeometry(0.55, 0.4, 8),
-    new THREE.MeshBasicMaterial({ color: 0xfde68a })
+    new THREE.MeshLambertMaterial({ color: 0xf59e0b })
   );
   shade.position.set(0, 4.15, 0);
   group.add(shade);
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 10, 10),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+  );
+  bulb.position.set(0, 3.96, 0);
+  group.add(bulb);
 
   const paintStroke = (s: BoardStroke) => {
     bctx.strokeStyle = s.color;
@@ -194,7 +240,7 @@ export function buildCafeScene(onClickBoard: () => void): CafeSceneHandle {
       boardTex.needsUpdate = true;
     },
     update(elapsed: number) {
-      candleLight.intensity = 1.6 + Math.sin(elapsed * 9) * 0.25;
+      candleLight.intensity = 2.8 + Math.sin(elapsed * 9) * 0.4;
       candleFlame.scale.y = 1 + Math.sin(elapsed * 12) * 0.18;
     },
     dispose() {
