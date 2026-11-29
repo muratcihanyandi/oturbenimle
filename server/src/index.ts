@@ -51,6 +51,7 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
           imgSrc: ["'self'", 'data:', 'blob:', 'https://i.ytimg.com'],
           frameSrc: ["'self'", 'https://www.youtube.com', 'https://www.youtube-nocookie.com'],
           connectSrc: ["'self'", 'ws:', 'wss:'],
+          upgradeInsecureRequests: null,
         },
       },
       crossOriginEmbedderPolicy: false,
