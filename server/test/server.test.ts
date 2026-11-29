@@ -1,0 +1,162 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { io as clientIo } from 'socket.io-client';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { RoomSnapshot } from '../../shared/types.js';
+import { createAppServer } from '../src/index.js';
+import { ModerationService } from '../src/moderation/ModerationService.js';
+import { RoomManager } from '../src/rooms/RoomManager.js';
+
+function makeTempDir(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'oturbenimle-test-'));
+}
+
+describe('ModerationService', () => {
+  it('masks Turkish profanity and enforces length limits', () => {
+    const dir = makeTempDir();
+    try {
+      const mod = new ModerationService(dir);
+      expect(mod.sanitizeNickname('   ')).toBe('Misafir');
+      expect(mod.sanitizeNickname('A'.repeat(50)).length).toBe(34);
+      expect(mod.sanitizeChat('Merhaba amk dünya')).toBe('Merhaba *** dünya');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('extracts valid YouTube IDs and rejects invalid/XSS inputs', () => {
+    const dir = makeTempDir();
+    try {
+      const mod = new ModerationService(dir);
+      expect(mod.extractYouTubeId('https://www.youtube.com/watch?v=5qap5aO4i9A')).toBe('5qap5aO4i9A');
+      expect(mod.extractYouTubeId('https://youtu.be/jfKfPfyJRdk?t=12')).toBe('jfKfPfyJRdk');
+      expect(mod.extractYouTubeId('4xDzrJKXOOY')).toBe('4xDzrJKXOOY');
+      expect(mod.extractYouTubeId('javascript:alert(1)')).toBeNull();
+      expect(mod.extractYouTubeId('https://evil.com/watch?v=5qap5aO4i9A')).toBeNull();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces per-socket sliding window rate limits', () => {
+    const dir = makeTempDir();
+    try {
+      const mod = new ModerationService(dir);
+      expect(mod.checkRateLimit('s1', 'chat', 2, 5000, 1000)).toBe(true);
+      expect(mod.checkRateLimit('s1', 'chat', 2, 5000, 1200)).toBe(true);
+      expect(mod.checkRateLimit('s1', 'chat', 2, 5000, 1400)).toBe(false);
+      expect(mod.checkRateLimit('s1', 'chat', 2, 5000, 7000)).toBe(true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('RoomManager', () => {
+  it('enforces 8-seat capacity on group rooms', () => {
+    const rm = new RoomManager();
+    for (let i = 1; i <= 8; i++) {
+      const res = rm.joinGroupRoom(`sock-${i}`, { nickname: `User${i}`, gender: 'male' }, 'campfire-1');
+      expect(res.ok).toBe(true);
+    }
+    const ninth = rm.joinGroupRoom('sock-9', { nickname: 'User9', gender: 'female' }, 'campfire-1');
+    expect(ninth.ok).toBe(false);
+    expect(ninth.error).toContain('8/8');
+  });
+
+  it('pairs 1-on-1 matchmaking users and teleports them together', () => {
+    const rm = new RoomManager();
+    const r1 = rm.joinMatchmaking('p1', { nickname: 'Deniz', gender: 'female' }, 'cafe');
+    const r2 = rm.joinMatchmaking('p2', { nickname: 'Kaan', gender: 'male' }, 'cafe');
+
+    expect(r1.ok).toBe(true);
+    expect(r2.ok).toBe(true);
+    expect(r1.snapshot?.roomId).toBe(r2.snapshot?.roomId);
+    expect(r2.snapshot?.players).toHaveLength(2);
+
+    const tp = rm.teleport('p1', 'beach');
+    expect(tp.ok).toBe(true);
+    expect(tp.snapshot?.env).toBe('beach');
+    expect(tp.snapshot?.players).toHaveLength(2);
+    expect(tp.partnerMovedSnapshot?.socketId).toBe('p2');
+    expect(tp.partnerMovedSnapshot?.snapshot.env).toBe('beach');
+  });
+
+  it('purges ephemeral chat history once a room becomes empty', () => {
+    const rm = new RoomManager();
+    rm.joinGroupRoom('s1', { nickname: 'Ali', gender: 'male' }, 'campfire-2');
+    rm.addChatMessage('s1', 'Gizli selam');
+    expect(rm.getRecentMessages('campfire-2')).toHaveLength(1);
+
+    rm.leaveRoom('s1');
+    expect(rm.getRecentMessages('campfire-2')).toHaveLength(0);
+  });
+});
+
+describe('Socket.IO & HTTP Integration', () => {
+  const cleanups: Array<() => Promise<void>> = [];
+
+  afterEach(async () => {
+    while (cleanups.length > 0) {
+      const fn = cleanups.pop()!;
+      await fn();
+    }
+  });
+
+  it('handles join, chat broadcast, actions, health endpoint and report persistence', async () => {
+    const dir = makeTempDir();
+    const handle = createAppServer(dir);
+    await new Promise<void>((resolve) => handle.httpServer.listen(0, '127.0.0.1', resolve));
+    const addr = handle.httpServer.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    cleanups.push(async () => {
+      await handle.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const healthRes = await fetch(`${baseUrl}/health`);
+    expect(healthRes.status).toBe(200);
+    const healthJson = (await healthRes.json()) as { ok: boolean; online: number };
+    expect(healthJson.ok).toBe(true);
+
+    const c1 = clientIo(baseUrl, { transports: ['websocket'] });
+    const c2 = clientIo(baseUrl, { transports: ['websocket'] });
+    cleanups.push(async () => {
+      c1.disconnect();
+      c2.disconnect();
+    });
+
+    const joined1 = new Promise<RoomSnapshot>((resolve) => c1.once('room:joined', resolve));
+    c1.emit('lobby:join', { nickname: 'Ayse', gender: 'female', env: 'campfire', roomId: 'campfire-1' });
+    const snap1 = await joined1;
+    expect(snap1.env).toBe('campfire');
+
+    const joined2 = new Promise<RoomSnapshot>((resolve) => c2.once('room:joined', resolve));
+    c2.emit('lobby:join', { nickname: 'Emre', gender: 'male', env: 'campfire', roomId: 'campfire-1' });
+    const snap2 = await joined2;
+    expect(snap2.players).toHaveLength(2);
+
+    const receivedChat = new Promise<{ text: string; nickname: string }>((resolve) => c2.once('chat:message', resolve));
+    c1.emit('chat:send', { text: 'Selam gençler!' });
+    const chatMsg = await receivedChat;
+    expect(chatMsg.nickname).toBe('Ayse');
+    expect(chatMsg.text).toBe('Selam gençler!');
+
+    const receivedAction = new Promise<{ action: string }>((resolve) => c2.once('room:action', resolve));
+    c1.emit('room:action', { action: 'throw_wood' });
+    const act = await receivedAction;
+    expect(act.action).toBe('throw_wood');
+
+    c1.emit('report:submit', { targetId: snap2.selfId, reason: 'Test bildirimi' });
+    await new Promise((r) => setTimeout(r, 150));
+
+    const reportPath = path.join(dir, 'reports.ndjson');
+    expect(fs.existsSync(reportPath)).toBe(true);
+    const reportContent = fs.readFileSync(reportPath, 'utf8');
+    expect(reportContent).toContain('Test bildirimi');
+    expect(reportContent).toContain('Emre');
+  });
+});

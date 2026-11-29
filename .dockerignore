@@ -1,0 +1,11 @@
+node_modules
+dist
+data
+.tmp-test-data
+.git
+.gitignore
+.env
+*.log
+README.md
+server/test
+vitest.config.ts

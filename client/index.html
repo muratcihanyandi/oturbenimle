@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>oturbenimle — Gel, otur benimle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400..700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#111318] text-[#f1f5f9] antialiased select-none">
+    <div id="canvas-container"></div>
+    <div id="label-container"></div>
+
+    <!-- Top Right HUD -->
+    <div id="top-hud" class="hidden">
+      <div class="flex flex-wrap items-center justify-end gap-2 pointer-events-auto">
+        <button id="btn-next-match" class="hud-btn bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white">
+          <span>🔄</span>
+          <span>Yeni</span>
+        </button>
+        <button id="btn-stand" class="hud-btn hidden">
+          <span>🧍</span>
+          <span>Kalk</span>
+        </button>
+        <button id="btn-sound" class="hud-btn px-2.5" title="Sesi Aç / Kapat">
+          <span id="sound-icon">🔊</span>
+        </button>
+        <button id="btn-room-report" class="hud-btn text-rose-300 hover:text-rose-200">
+          <span>🚩</span>
+          <span>Bildir</span>
+        </button>
+        <button id="btn-open-lobby" class="hud-btn">
+          <span>🏠</span>
+          <span>Lobiye Dön</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Club DJ Widget (top-left inside Club) -->
+    <div id="club-dj-widget" class="hidden fixed top-4 left-4 z-30 w-64 glass-panel rounded-xl p-2.5 shadow-2xl">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <div class="text-xs font-bold text-fuchsia-300 flex items-center gap-1.5 truncate">
+          <span>🎧</span>
+          <span>Kulüp DJ</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="btn-dj-change" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">
+            Parça Değiştir
+          </button>
+          <button id="btn-dj-mute" class="text-xs px-2 py-0.5 rounded bg-purple-700 hover:bg-purple-600 text-white">
+            🔊
+          </button>
+        </div>
+      </div>
+      <div id="dj-track-title" class="text-[11px] text-amber-300 truncate mb-1.5">
+        ▶ Gece Kulübü Mix
+      </div>
+      <div id="dj-player-frame" class="w-full aspect-video rounded-lg overflow-hidden bg-black/80 border border-slate-700/80"></div>
+    </div>
+
+    <!-- Campfire Cinema Overlay -->
+    <div id="movie-overlay" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-30 w-[min(92vw,440px)] glass-panel rounded-xl p-2.5 shadow-2xl">
+      <div class="flex items-center justify-between gap-2 mb-1.5">
+        <span id="movie-title" class="text-xs text-amber-300 truncate">🎬 Perde</span>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-movie-change" class="text-[11px] px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white">
+            Link Değiştir
+          </button>
+          <button id="btn-movie-close" class="text-xs px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">
+            ✕
+          </button>
+        </div>
+      </div>
+      <div id="movie-player-frame" class="w-full aspect-video rounded-lg overflow-hidden bg-black"></div>
+    </div>
+
+    <!-- Mobile / Virtual Joystick -->
+    <div id="mobile-joystick-zone" class="hidden">
+      <div class="joystick-label">👆 Hareket et</div>
+      <div class="joystick-ring" id="joystick-ring">
+        <span class="joy-dir joy-up">▲</span>
+        <span class="joy-dir joy-down">▼</span>
+        <span class="joy-dir joy-left">◀</span>
+        <span class="joy-dir joy-right">▶</span>
+        <div class="joystick-knob" id="joystick-knob"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Chat & Action Bar -->
+    <div id="bottom-chat-bar" class="hidden">
+      <div id="chat-feed" class="glass-panel rounded-xl p-2.5 mb-2 max-h-36 overflow-y-auto space-y-1 text-xs"></div>
+
+      <div class="flex items-end justify-between gap-2 mb-2">
+        <div id="action-buttons" class="flex flex-wrap items-center gap-1.5"></div>
+        <div class="shrink-0 text-[11px] leading-tight text-slate-400 bg-[#141821]/90 border border-[#2c3344] rounded-lg px-2.5 py-1.5 text-center">
+          Sürükle:<br />Bak
+        </div>
+      </div>
+
+      <form id="chat-form" class="flex items-center gap-2">
+        <input
+          id="chat-input"
+          type="text"
+          maxlength="240"
+          autocomplete="off"
+          placeholder="Bir şeyler yaz..."
+          class="pixel-input flex-1 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500"
+        />
+        <button
+          type="submit"
+          class="bg-amber-600 hover:bg-amber-500 active:scale-95 text-white font-semibold px-4 py-2 rounded-lg text-sm transition"
+        >
+          Gönder
+        </button>
+      </form>
+    </div>
+
+    <!-- Floating Popover Container (Menu, Teleport, Report, YouTube, Board, Invite) -->
+    <div id="modal-backdrop" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"></div>
+
+    <!-- Lobby Modal -->
+    <div id="lobby-modal" class="fixed inset-0 z-50 bg-[#0d0f14]/80 backdrop-blur-[2px] flex items-center justify-center p-3 overflow-y-auto"></div>
+
+    <!-- Toast Notification -->
+    <div
+      id="toast-banner"
+      class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[60] glass-panel border-amber-500/60 text-amber-200 px-4 py-2 rounded-lg text-xs shadow-xl"
+    ></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
