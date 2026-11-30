@@ -76,7 +76,7 @@ export class SceneManager {
     dom.addEventListener('pointermove', this.onCanvasPointerMove);
 
     window.addEventListener('resize', this.handleResize);
-    this.animate();
+    this.rafId = requestAnimationFrame(this.animate);
   }
 
   private isHittingCinemaScreen(clientX: number, clientY: number): boolean {
