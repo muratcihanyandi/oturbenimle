@@ -370,7 +370,12 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
     });
   });
 
-  // Periodic ambient campfire event (wandering cat)
+  // Periodic campfire decay tick & ambient events
+  const fireTickTimer = setInterval(() => {
+    const events = roomManager.tickCampfires();
+    emitBroadcasts(events);
+  }, 4_000);
+
   const ambientTimer = setInterval(() => {
     const ids = roomManager.getOccupiedCampfireRoomIds();
     for (const roomId of ids) {
@@ -384,6 +389,7 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
   }, 45_000);
 
   const close = async () => {
+    clearInterval(fireTickTimer);
     clearInterval(ambientTimer);
     if (statsTimer) clearTimeout(statsTimer);
     await new Promise<void>((resolve) => {

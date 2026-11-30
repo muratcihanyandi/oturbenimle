@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import type { BoardStroke, CinemaState, EnvironmentId, PlayerState } from '@shared/types';
+import type { BoardStroke, CampfireStatus, CinemaState, EnvironmentId, PlayerState } from '@shared/types';
 import { AvatarRig, animateAvatarRig, buildAvatarRig, showSpeechBubble } from './AvatarBuilder';
 import { BeachSceneHandle, buildBeachScene } from './environments/BeachScene';
 import { CafeSceneHandle, buildCafeScene } from './environments/CafeScene';
@@ -285,12 +285,19 @@ export class SceneManager {
       }
     }
 
-    if (action === 'throw_wood' || action === 'fan_grill') {
-      this.campfireHandle?.boostFire();
+    if (action === 'throw_wood') {
+      this.campfireHandle?.triggerThrowWood();
+    }
+    if (action === 'fan_grill') {
+      this.campfireHandle?.triggerFanGrill();
     }
     if (action === 'simit') {
       this.beachHandle?.triggerSeagulls();
     }
+  }
+
+  setCampfireStatus(status: CampfireStatus): void {
+    this.campfireHandle?.setStatus(status);
   }
 
   showPlayerChatBubble(playerId: string, text: string): void {

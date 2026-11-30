@@ -3,6 +3,7 @@ import { io } from 'socket.io-client';
 import type {
   ActionBroadcast,
   BoardStroke,
+  CampfireStatus,
   ChatMessage,
   CinemaState,
   EnvironmentId,
@@ -143,6 +144,9 @@ socket.on('room:joined', (snapshot: RoomSnapshot) => {
   sceneManager.setEnvironment(snapshot.env);
   sceneManager.syncPlayers(snapshot.players, snapshot.selfId);
   sceneManager.updateCinema(snapshot.cinema);
+  if (snapshot.env === 'campfire' && snapshot.campfireStatus) {
+    sceneManager.setCampfireStatus(snapshot.campfireStatus);
+  }
   if (snapshot.env === 'cafe') {
     sceneManager.resetBoard(boardStrokesCache);
   }
@@ -215,6 +219,10 @@ socket.on('cinema:update', (cinema: CinemaState | null) => {
   pendingCinemaStart = false;
   sceneManager.updateCinema(cinema);
   roomHud.updateCinema(cinema, initiatedBySelf);
+});
+
+socket.on('fire:state', (status: CampfireStatus) => {
+  sceneManager.setCampfireStatus(status);
 });
 
 socket.on('board:stroke', (stroke: BoardStroke) => {

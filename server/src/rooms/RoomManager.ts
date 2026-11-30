@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type {
   ActionBroadcast,
   BoardStroke,
+  CampfireStatus,
   ChatMessage,
   CinemaState,
   EnvironmentId,
@@ -42,6 +43,10 @@ interface InternalRoom {
   cinema: CinemaState | null;
   boardStrokes: BoardStroke[];
   lastPartnerOf: Map<string, string>;
+  fireLevel: number;
+  grillLevel: number;
+  fireUpdatedAt: number;
+  lowFireWarned: boolean;
 }
 
 export interface RoomEventTarget {
@@ -91,6 +96,10 @@ export class RoomManager {
         cinema: initialCinema,
         boardStrokes: [],
         lastPartnerOf: new Map(),
+        fireLevel: 0.65,
+        grillLevel: 0.55,
+        fireUpdatedAt: Date.now(),
+        lowFireWarned: false,
       });
     }
   }
@@ -434,6 +443,10 @@ export class RoomManager {
       cinema: null,
       boardStrokes: [],
       lastPartnerOf: new Map(),
+      fireLevel: 0.65,
+      grillLevel: 0.55,
+      fireUpdatedAt: Date.now(),
+      lowFireWarned: false,
     };
     this.rooms.set(roomId, privateRoom);
 
@@ -577,28 +590,61 @@ export class RoomManager {
     const broadcasts: RoomEventTarget[] = [];
 
     if (action === 'throw_wood' && room.env === 'campfire') {
+      this.decayCampfire(room, now);
+      room.fireLevel = Math.min(1.0, room.fireLevel + 0.22);
+      if (room.fireLevel > 0.35) {
+        room.lowFireWarned = false;
+      }
       player.action = 'throw_wood';
       player.actionUntil = now + 2000;
       broadcasts.push({
         roomId: room.id,
         event: 'room:action',
-        payload: { playerId: player.id, nickname: player.nickname, action, until: player.actionUntil } satisfies ActionBroadcast,
+        payload: {
+          playerId: player.id,
+          nickname: player.nickname,
+          action,
+          until: player.actionUntil,
+          meta: { fireLevel: room.fireLevel, grillLevel: room.grillLevel },
+        } satisfies ActionBroadcast,
       });
       broadcasts.push({
         roomId: room.id,
+        event: 'fire:state',
+        payload: { fireLevel: room.fireLevel, grillLevel: room.grillLevel } satisfies CampfireStatus,
+      });
+      const msg =
+        room.fireLevel >= 0.9
+          ? `🔥 ${player.nickname} ateşe odun attı, ateş gürül gürül yanıyor!`
+          : `🪵 ${player.nickname} ateşe odun attı, alevler yükseldi!`;
+      broadcasts.push({
+        roomId: room.id,
         event: 'room:system',
-        payload: this.makeSystemEvent(`🪵 ${player.nickname} ateşe odun attı, alevler harlandı!`, 'action'),
+        payload: this.makeSystemEvent(msg, 'action'),
       });
       return broadcasts;
     }
 
     if (action === 'fan_grill' && room.env === 'campfire') {
+      this.decayCampfire(room, now);
+      room.grillLevel = Math.min(1.0, room.grillLevel + 0.28);
       player.action = 'fan_grill';
       player.actionUntil = now + 2200;
       broadcasts.push({
         roomId: room.id,
         event: 'room:action',
-        payload: { playerId: player.id, nickname: player.nickname, action, until: player.actionUntil } satisfies ActionBroadcast,
+        payload: {
+          playerId: player.id,
+          nickname: player.nickname,
+          action,
+          until: player.actionUntil,
+          meta: { fireLevel: room.fireLevel, grillLevel: room.grillLevel },
+        } satisfies ActionBroadcast,
+      });
+      broadcasts.push({
+        roomId: room.id,
+        event: 'fire:state',
+        payload: { fireLevel: room.fireLevel, grillLevel: room.grillLevel } satisfies CampfireStatus,
       });
       broadcasts.push({
         roomId: room.id,
@@ -852,6 +898,43 @@ export class RoomManager {
     return ids;
   }
 
+  tickCampfires(now = Date.now()): RoomEventTarget[] {
+    const events: RoomEventTarget[] = [];
+    for (const room of this.rooms.values()) {
+      if (room.env !== 'campfire' || room.players.size === 0) continue;
+      this.decayCampfire(room, now);
+      events.push({
+        roomId: room.id,
+        event: 'fire:state',
+        payload: { fireLevel: room.fireLevel, grillLevel: room.grillLevel } satisfies CampfireStatus,
+      });
+      if (room.fireLevel <= 0.25 && !room.lowFireWarned) {
+        room.lowFireWarned = true;
+        events.push({
+          roomId: room.id,
+          event: 'room:system',
+          payload: this.makeSystemEvent('🔥 Ateş sönmeye başladı, odun atmayı unutma!', 'ambient'),
+        });
+      }
+    }
+    return events;
+  }
+
+  private decayCampfire(room: InternalRoom, now: number): void {
+    if (room.env !== 'campfire') return;
+    if (room.players.size === 0) {
+      room.fireLevel = 0.65;
+      room.grillLevel = 0.55;
+      room.fireUpdatedAt = now;
+      room.lowFireWarned = false;
+      return;
+    }
+    const dtSec = Math.max(0, (now - room.fireUpdatedAt) / 1000);
+    room.fireLevel = Math.max(0.08, room.fireLevel - dtSec * 0.008);
+    room.grillLevel = Math.max(0.12, room.grillLevel - dtSec * 0.006);
+    room.fireUpdatedAt = now;
+  }
+
   makeSystemEvent(text: string, kind: SystemEvent['kind'] = 'info'): SystemEvent {
     return {
       id: crypto.randomUUID(),
@@ -875,6 +958,10 @@ export class RoomManager {
       cinema: null,
       boardStrokes: [],
       lastPartnerOf: new Map(),
+      fireLevel: 0.65,
+      grillLevel: 0.55,
+      fireUpdatedAt: Date.now(),
+      lowFireWarned: false,
     };
     this.rooms.set(id, room);
     return room;
@@ -921,6 +1008,10 @@ export class RoomManager {
       oldRoom.boardStrokes = [];
       if (oldRoom.env === 'campfire') {
         oldRoom.cinema = null;
+        oldRoom.fireLevel = 0.65;
+        oldRoom.grillLevel = 0.55;
+        oldRoom.fireUpdatedAt = Date.now();
+        oldRoom.lowFireWarned = false;
       }
       if (oldRoom.isPair || oldRoom.isPrivate) {
         this.rooms.delete(oldRoom.id);
@@ -931,6 +1022,9 @@ export class RoomManager {
   }
 
   private buildSnapshot(room: InternalRoom, selfId: string): RoomSnapshot {
+    if (room.env === 'campfire') {
+      this.decayCampfire(room, Date.now());
+    }
     return {
       roomId: room.id,
       env: room.env,
@@ -942,6 +1036,10 @@ export class RoomManager {
       messages: [...room.recentMessages],
       cinema: room.cinema,
       boardStrokes: [...room.boardStrokes],
+      campfireStatus:
+        room.env === 'campfire'
+          ? { fireLevel: room.fireLevel, grillLevel: room.grillLevel }
+          : undefined,
     };
   }
 }

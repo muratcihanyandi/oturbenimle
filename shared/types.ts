@@ -72,6 +72,11 @@ export interface CinemaState {
   startedAt: number;
 }
 
+export interface CampfireStatus {
+  fireLevel: number;
+  grillLevel: number;
+}
+
 export interface MenuItem {
   id: string;
   emoji: string;
@@ -103,6 +108,7 @@ export interface RoomSnapshot {
   messages: ChatMessage[];
   cinema: CinemaState | null;
   boardStrokes: BoardStroke[];
+  campfireStatus?: CampfireStatus;
 }
 
 export interface PrivateInvitePayload {

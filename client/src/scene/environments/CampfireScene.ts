@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CinemaState } from '@shared/types';
+import type { CampfireStatus, CinemaState } from '@shared/types';
 
 export interface ScreenBounds {
   left: number;
@@ -13,8 +13,10 @@ export interface CampfireSceneHandle {
   group: THREE.Group;
   screenSurface: THREE.Mesh;
   getScreenBounds: (camera: THREE.Camera, viewW: number, viewH: number) => ScreenBounds;
+  setStatus: (status: CampfireStatus) => void;
+  triggerThrowWood: () => void;
+  triggerFanGrill: () => void;
   update: (elapsed: number, delta: number) => void;
-  boostFire: () => void;
   updateCinemaLabel: (cinema: CinemaState | null) => void;
   dispose: () => void;
 }
@@ -340,10 +342,8 @@ export function buildCampfireScene(): CampfireSceneHandle {
   grillBody.castShadow = true;
   grillGroup.add(grillBody);
 
-  const coalGlow = new THREE.Mesh(
-    new THREE.BoxGeometry(1.0, 0.08, 0.5),
-    new THREE.MeshBasicMaterial({ color: 0xf97316 })
-  );
+  const coalGlowMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+  const coalGlow = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.5), coalGlowMat);
   coalGlow.position.y = 0.87;
   grillGroup.add(coalGlow);
 
@@ -549,7 +549,12 @@ export function buildCampfireScene(): CampfireSceneHandle {
 
   group.add(cat);
 
-  let boostUntil = 0;
+  let targetFireLevel = 0.65;
+  let currentFireLevel = 0.65;
+  let targetGrillLevel = 0.55;
+  let currentGrillLevel = 0.55;
+  let fireBurstUntil = 0;
+  let grillBurstUntil = 0;
   let logDropStart = 0;
 
   const cornerVec = new THREE.Vector3();
@@ -592,10 +597,17 @@ export function buildCampfireScene(): CampfireSceneHandle {
       }
       return { left: minX, top: minY, width, height, visible: true };
     },
-    boostFire() {
+    setStatus(status: CampfireStatus) {
+      targetFireLevel = Math.max(0.08, Math.min(1.0, status.fireLevel));
+      targetGrillLevel = Math.max(0.12, Math.min(1.0, status.grillLevel));
+    },
+    triggerThrowWood() {
       const now = Date.now();
-      boostUntil = now + 2600;
+      fireBurstUntil = now + 1800;
       logDropStart = now;
+    },
+    triggerFanGrill() {
+      grillBurstUntil = Date.now() + 2000;
     },
     updateCinemaLabel(cinema: CinemaState | null) {
       drawScreenCanvas(sctx, screenCanvas.width, screenCanvas.height, cinema);
@@ -603,20 +615,33 @@ export function buildCampfireScene(): CampfireSceneHandle {
     },
     update(elapsed: number, delta: number) {
       const now = Date.now();
-      const boosted = now < boostUntil ? 1.55 : 1;
+      // Smoothly approach server fire & grill levels, plus slight local decay feel between ticks
+      targetFireLevel = Math.max(0.08, targetFireLevel - delta * 0.006);
+      targetGrillLevel = Math.max(0.12, targetGrillLevel - delta * 0.004);
+      currentFireLevel += (targetFireLevel - currentFireLevel) * Math.min(1, delta * 3.5);
+      currentGrillLevel += (targetGrillLevel - currentGrillLevel) * Math.min(1, delta * 3.5);
+
+      const fireBurst = now < fireBurstUntil ? 1.2 : 1.0;
+      const grillBurst = now < grillBurstUntil ? 1.3 : 1.0;
+      const flameScale = (0.14 + currentFireLevel * 1.12) * fireBurst;
 
       flames.forEach((f) => {
-        const stretch = 0.82 + Math.sin(elapsed * f.speed + f.phase) * 0.24;
+        const stretch = (0.82 + Math.sin(elapsed * f.speed + f.phase) * 0.24) * flameScale;
         const sway = Math.sin(elapsed * (f.speed * 0.6) + f.phase) * f.swayAmp;
-        f.mesh.scale.set(boosted * (0.95 + sway), stretch * boosted, boosted * (0.95 - sway));
-        f.mesh.position.y = f.baseY * (0.85 + stretch * 0.2) * (boosted > 1 ? 1.12 : 1);
+        const widthScale = (0.38 + currentFireLevel * 0.72) * fireBurst;
+        f.mesh.scale.set(widthScale * (0.95 + sway), stretch, widthScale * (0.95 - sway));
+        f.mesh.position.y = 0.08 + (f.baseY - 0.08) * Math.max(0.25, flameScale * 0.9);
         f.mesh.rotation.z = sway;
       });
 
-      fireLight.intensity = (7.2 + Math.sin(elapsed * 11) * 1.4 + Math.cos(elapsed * 19) * 0.7) * boosted;
+      const coalMat = coalBed.material as THREE.MeshBasicMaterial;
+      coalMat.color.setRGB(0.38 + currentFireLevel * 0.6, 0.1 + currentFireLevel * 0.3, 0.02);
+
+      fireLight.intensity = (0.7 + currentFireLevel * 9.2 + Math.sin(elapsed * 11) * (0.3 + currentFireLevel)) * fireBurst;
+      fireLight.distance = 8 + currentFireLevel * 26;
 
       sparks.forEach((s) => {
-        s.age += delta * (boosted > 1 ? 1.8 : 1);
+        s.age += delta * (0.5 + currentFireLevel * 1.1);
         if (s.age >= s.life) {
           s.age = 0;
           s.angle = Math.random() * Math.PI * 2;
@@ -625,11 +650,16 @@ export function buildCampfireScene(): CampfireSceneHandle {
         const swirl = s.angle + t * 2.4;
         s.mesh.position.set(
           Math.cos(swirl) * s.radius * (1 + t * 0.8),
-          0.35 + t * 2.5 * (boosted > 1 ? 1.3 : 1),
+          0.25 + t * (0.8 + currentFireLevel * 2.3),
           Math.sin(swirl) * s.radius * (1 + t * 0.8)
         );
-        (s.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t);
+        (s.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (1 - t) * Math.min(1, currentFireLevel * 1.2));
       });
+
+      // Mangal intensity & ember glow
+      const effGrill = Math.min(1.15, currentGrillLevel * grillBurst);
+      mangalLight.intensity = 0.35 + effGrill * 4.4 + Math.sin(elapsed * 9) * 0.2;
+      coalGlowMat.color.setRGB(0.45 + effGrill * 0.55, 0.08 + effGrill * 0.45, 0.02);
 
       // Falling log animation
       if (logDropStart > 0) {
@@ -644,15 +674,15 @@ export function buildCampfireScene(): CampfireSceneHandle {
         }
       }
 
-      // Mangal smoke puffs
+      // Mangal smoke puffs scaled by grillLevel
       smokePuffs.forEach((p, idx) => {
-        p.age += delta;
+        p.age += delta * (0.6 + effGrill * 0.7);
         if (p.age >= p.life) p.age = 0;
         const t = p.age / p.life;
-        p.mesh.position.set(Math.sin(elapsed * 1.4 + idx) * 0.16, 1.05 + t * 1.7, Math.cos(elapsed + idx) * 0.12);
-        const sc = 0.7 + t * 1.35;
+        p.mesh.position.set(Math.sin(elapsed * 1.4 + idx) * 0.16, 1.05 + t * (1.1 + effGrill * 0.9), Math.cos(elapsed + idx) * 0.12);
+        const sc = (0.5 + effGrill * 0.4) + t * 1.25;
         p.mesh.scale.set(sc, sc, sc);
-        (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.36 * (1 - t));
+        (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (0.1 + effGrill * 0.38) * (1 - t));
       });
 
       const catAngle = elapsed * 0.22;

@@ -92,6 +92,28 @@ describe('RoomManager', () => {
     rm.leaveRoom('s1');
     expect(rm.getRecentMessages('campfire-2')).toHaveLength(0);
   });
+
+  it('decays campfire over time and raises fire/grill levels progressively on throw_wood and fan_grill', () => {
+    const rm = new RoomManager();
+    const joined = rm.joinGroupRoom('s1', { nickname: 'Veli', gender: 'male' }, 'campfire-3');
+    expect(joined.snapshot?.campfireStatus?.fireLevel).toBeCloseTo(0.65, 1);
+
+    // Simulate 60 seconds passing without wood
+    const tickEvents = rm.tickCampfires(Date.now() + 60_000);
+    const fireStateEvent = tickEvents.find((e) => e.event === 'fire:state');
+    const decayed = (fireStateEvent?.payload as { fireLevel: number; grillLevel: number }).fireLevel;
+    expect(decayed).toBeLessThan(0.3);
+
+    // Throw wood twice: level should rise progressively
+    const w1 = rm.handleAction('s1', 'throw_wood').find((e) => e.event === 'fire:state')?.payload as { fireLevel: number };
+    const w2 = rm.handleAction('s1', 'throw_wood').find((e) => e.event === 'fire:state')?.payload as { fireLevel: number };
+    expect(w1.fireLevel).toBeGreaterThan(decayed);
+    expect(w2.fireLevel).toBeGreaterThan(w1.fireLevel);
+
+    // Fan grill: grillLevel rises
+    const g1 = rm.handleAction('s1', 'fan_grill').find((e) => e.event === 'fire:state')?.payload as { grillLevel: number };
+    expect(g1.grillLevel).toBeGreaterThan(0.3);
+  });
 });
 
 describe('Socket.IO & HTTP Integration', () => {
