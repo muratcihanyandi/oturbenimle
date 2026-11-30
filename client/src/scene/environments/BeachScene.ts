@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createBeachBenchNpcs } from './BeachNpcs';
 
 export interface BeachSceneHandle {
   group: THREE.Group;
@@ -469,18 +470,25 @@ export function buildBeachScene(): BeachSceneHandle {
   }
   group.add(bridge);
 
-  // Main 2-seater bench + decorative side benches
+  // Main 2-seater bench + NPC side benches (left: Arda Turan, right: Polat & Elif)
   const mainBench = createWoodenBench();
   mainBench.position.set(0, 0.12, 0.45);
   mainBench.rotation.y = Math.PI;
   group.add(mainBench);
 
-  for (const bx of [-7.5, 7.5]) {
-    const sideBench = createWoodenBench();
-    sideBench.position.set(bx, 0.12, 0.45);
-    sideBench.rotation.y = Math.PI;
-    group.add(sideBench);
-  }
+  const benchNpcs = createBeachBenchNpcs();
+
+  const leftBench = createWoodenBench();
+  leftBench.position.set(-4.2, 0.12, 0.45);
+  leftBench.rotation.y = Math.PI + 0.25;
+  leftBench.add(benchNpcs.leftGroup);
+  group.add(leftBench);
+
+  const rightBench = createWoodenBench();
+  rightBench.position.set(4.2, 0.12, 0.45);
+  rightBench.rotation.y = Math.PI - 0.25;
+  rightBench.add(benchNpcs.rightGroup);
+  group.add(rightBench);
 
   // Detailed flapping seagulls
   interface GullRig {
@@ -644,8 +652,11 @@ export function buildBeachScene(): BeachSceneHandle {
         g.leftWing.rotation.z = -flap;
         g.rightWing.rotation.z = flap;
       });
+
+      benchNpcs.update(elapsed);
     },
     dispose() {
+      benchNpcs.dispose();
       skyTex.dispose();
       seaGeo.dispose();
     },
