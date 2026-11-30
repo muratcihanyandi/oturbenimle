@@ -1,5 +1,5 @@
 import { ENVIRONMENTS } from '@shared/catalog';
-import type { EnvironmentId, Gender, LobbyStats } from '@shared/types';
+import type { EnvironmentId, Gender, LobbyStats, WaitingState } from '@shared/types';
 
 export interface LobbySubmitPayload {
   nickname: string;
@@ -14,6 +14,7 @@ export class LobbyModal {
   private selectedEnv: EnvironmentId = 'campfire';
   private selectedRoomId = 'campfire-1';
   private kvkkAccepted = true;
+  private waitingState: WaitingState | null = null;
   private stats: LobbyStats = {
     onlineCount: 0,
     envCounts: { campfire: 0, cafe: 0, beach: 0, club: 0 },
@@ -32,7 +33,8 @@ export class LobbyModal {
   constructor(
     private readonly root: HTMLElement,
     private readonly onPreviewEnv: (env: EnvironmentId) => void,
-    private readonly onSubmit: (payload: LobbySubmitPayload) => void
+    private readonly onSubmit: (payload: LobbySubmitPayload) => void,
+    private readonly onCancelSearch: () => void = () => {}
   ) {
     this.render();
   }
@@ -43,6 +45,18 @@ export class LobbyModal {
 
   hide(): void {
     this.root.classList.add('hidden');
+  }
+
+  showWaiting(waiting: WaitingState): void {
+    this.waitingState = waiting;
+    this.show();
+    this.render();
+  }
+
+  hideWaiting(): void {
+    if (!this.waitingState) return;
+    this.waitingState = null;
+    this.render();
   }
 
   updateStats(stats: LobbyStats): void {
@@ -59,6 +73,42 @@ export class LobbyModal {
   }
 
   private render(): void {
+    if (this.waitingState) {
+      const onlineCount = Math.max(1, this.stats.onlineCount, this.waitingState.onlineCount);
+      this.root.innerHTML = `
+        <div class="w-full max-w-md rounded-xl p-6 shadow-2xl relative my-auto text-center space-y-3" style="background: rgba(11, 19, 30, 0.96); border: 1px solid #065f46;">
+          <div class="text-sm sm:text-base font-bold text-emerald-400">
+            ⌛ Aynı ortamda gerçek bir kullanıcı bekleniyor...
+          </div>
+          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            Başka bir oyuncu bu ortamı seçtiği an otomatik eşleşeceksiniz.
+          </p>
+          ${
+            this.waitingState.message
+              ? `<p class="text-[11px] text-amber-300/90">${this.escapeAttr(this.waitingState.message)}</p>`
+              : ''
+          }
+          <div class="text-xs sm:text-sm font-semibold text-emerald-300 pt-0.5">
+            Şu an sitede <span id="waiting-online-count">${onlineCount}</span> kişi çevrimiçi.
+          </div>
+          <div class="pt-1">
+            <button
+              type="button"
+              id="btn-cancel-wait"
+              class="px-5 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-100 border border-slate-600/80 bg-[#1a2232] hover:bg-slate-700/80 transition cursor-pointer"
+            >
+              Aramayı İptal Et
+            </button>
+          </div>
+        </div>
+      `;
+      this.root.querySelector('#btn-cancel-wait')?.addEventListener('click', () => {
+        this.onCancelSearch();
+        this.hideWaiting();
+      });
+      return;
+    }
+
     const mostCrowded = this.getMostCrowdedEnv();
 
     this.root.innerHTML = `
@@ -271,6 +321,10 @@ export class LobbyModal {
   }
 
   private syncLiveCounts(): void {
+    const waitingTotalEl = this.root.querySelector('#waiting-online-count');
+    if (waitingTotalEl) {
+      waitingTotalEl.textContent = `${Math.max(1, this.stats.onlineCount)}`;
+    }
     const totalEl = this.root.querySelector('#lobby-online-count');
     if (totalEl) {
       totalEl.textContent = `${this.stats.onlineCount} kişi çevrimiçi`;

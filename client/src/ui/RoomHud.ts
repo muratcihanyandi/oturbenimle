@@ -42,8 +42,10 @@ export class RoomHud {
   private readonly soundIcon = document.getElementById('sound-icon')!;
 
   private readonly clubDjWidget = document.getElementById('club-dj-widget')!;
+  private readonly djWidgetTitle = document.getElementById('dj-widget-title')!;
   private readonly djTrackTitle = document.getElementById('dj-track-title')!;
   private readonly djPlayerFrame = document.getElementById('dj-player-frame')!;
+  private readonly btnDjPlay = document.getElementById('btn-dj-play')!;
   private readonly btnDjMute = document.getElementById('btn-dj-mute')!;
 
   private readonly movieOverlay = document.getElementById('movie-overlay')!;
@@ -77,6 +79,14 @@ export class RoomHud {
     document.getElementById('btn-open-lobby')!.addEventListener('click', () => this.callbacks.onReturnLobby());
 
     document.getElementById('btn-dj-change')!.addEventListener('click', () => this.openYouTubeModal('dj'));
+    this.btnDjPlay.addEventListener('click', () => {
+      const playing = this.djPlayer.togglePlayPause();
+      this.btnDjPlay.textContent = playing ? '⏸' : '▶';
+      if (playing) {
+        this.djMuted = false;
+        this.btnDjMute.textContent = '🔊';
+      }
+    });
     this.btnDjMute.addEventListener('click', () => {
       this.djMuted = !this.djMuted;
       this.btnDjMute.textContent = this.djMuted ? '🔇' : '🔊';
@@ -133,10 +143,14 @@ export class RoomHud {
       this.updateCinema(snapshot.cinema, false);
     }
 
-    if (snapshot.env === 'club') {
+    if (snapshot.env === 'club' || snapshot.env === 'cafe') {
       this.clubDjWidget.classList.remove('hidden');
+      this.djWidgetTitle.textContent = snapshot.env === 'cafe' ? '☕ Kafe Müzik' : '🎧 Kulüp DJ';
+      this.btnDjPlay.textContent = snapshot.cinema?.isPlaying ? '⏸' : '▶';
       if (snapshot.cinema) {
         this.updateCinema(snapshot.cinema, false);
+      } else {
+        this.djTrackTitle.textContent = '🎵 Henüz parça / video yok';
       }
     } else {
       this.clubDjWidget.classList.add('hidden');
@@ -280,11 +294,20 @@ export class RoomHud {
   updateCinema(cinema: CinemaState | null, autoPlayCinema = true): void {
     if (!this.currentSnapshot) return;
 
-    if (this.currentSnapshot.env === 'club') {
-      if (!cinema) return;
+    if (this.currentSnapshot.env === 'club' || this.currentSnapshot.env === 'cafe') {
+      if (!cinema) {
+        this.djPlayer.destroy();
+        this.djPlayerFrame.innerHTML = '';
+        this.currentDjVideoId = '';
+        this.djTrackTitle.textContent = '🎵 Henüz parça / video yok';
+        this.btnDjPlay.textContent = '▶';
+        return;
+      }
       this.djTrackTitle.textContent = `▶ ${cinema.title}`;
       this.currentDjVideoId = cinema.videoId;
-      void this.djPlayer.mount(this.djPlayerFrame, cinema, this.djMuted, false, (isPlaying, posSec) => {
+      this.btnDjPlay.textContent = cinema.isPlaying ? '⏸' : '▶';
+      void this.djPlayer.mount(this.djPlayerFrame, cinema, this.djMuted, Boolean(autoPlayCinema), (isPlaying, posSec) => {
+        this.btnDjPlay.textContent = isPlaying ? '⏸' : '▶';
         this.callbacks.onSyncCinema(isPlaying, posSec);
       });
       return;
@@ -300,8 +323,9 @@ export class RoomHud {
 
   syncCinema(cinema: CinemaState): void {
     if (!this.currentSnapshot) return;
-    if (this.currentSnapshot.env === 'club') {
+    if (this.currentSnapshot.env === 'club' || this.currentSnapshot.env === 'cafe') {
       this.djPlayer.applyRemoteSync(cinema);
+      this.btnDjPlay.textContent = cinema.isPlaying ? '⏸' : '▶';
       return;
     }
     if (this.currentSnapshot.env === 'campfire') {
@@ -406,14 +430,15 @@ export class RoomHud {
       return;
     }
 
+    const isCafe = this.currentSnapshot?.env === 'cafe';
     this.modalBackdrop.innerHTML = `
       <div class="glass-panel w-full max-w-sm rounded-xl p-4 space-y-3">
         <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-amber-300">🎧 Kulüp DJ Parçası Değiştir</h3>
+          <h3 class="text-sm font-bold text-amber-300">${isCafe ? '☕ Kafe Müzik / YouTube Aç' : '🎧 Kulüp DJ Parçası Değiştir'}</h3>
           <button type="button" id="modal-close" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-xs">✕</button>
         </div>
         <input id="yt-url-input" type="text" placeholder="https://www.youtube.com/watch?v=..." class="pixel-input w-full rounded-lg px-3 py-2 text-xs text-slate-100" />
-        <input id="yt-title-input" type="text" maxlength="60" placeholder="Parça adı (isteğe bağlı)" class="pixel-input w-full rounded-lg px-3 py-2 text-xs text-slate-100" />
+        <input id="yt-title-input" type="text" maxlength="60" placeholder="Parça veya video adı (isteğe bağlı)" class="pixel-input w-full rounded-lg px-3 py-2 text-xs text-slate-100" />
         <button type="button" id="yt-submit-btn" class="w-full bg-amber-600 hover:bg-amber-500 text-white py-2 rounded-lg text-xs font-bold">
           ▶ Başlat
         </button>
@@ -565,6 +590,10 @@ export class RoomHud {
         <button type="button" id="btn-fan-grill" class="action-pill bg-sky-600 text-white">💨 Mangalı Yelle</button>
         <button type="button" id="btn-jump-fire" class="action-pill bg-red-600 text-white">🔥 Ateşten Atla</button>
       `;
+    } else if (env === 'cafe') {
+      extras = `
+        <button type="button" id="btn-cafe-media" class="action-pill bg-purple-700 text-white">🎵 Müzik / YouTube Aç</button>
+      `;
     } else if (env === 'beach') {
       extras = `
         <button type="button" id="btn-beach-fish" class="action-pill bg-cyan-700 text-white">🎣 Balık Tut</button>
@@ -598,6 +627,7 @@ export class RoomHud {
     document.getElementById('btn-throw-wood')?.addEventListener('click', () => this.callbacks.onAction('throw_wood'));
     document.getElementById('btn-fan-grill')?.addEventListener('click', () => this.callbacks.onAction('fan_grill'));
     document.getElementById('btn-jump-fire')?.addEventListener('click', () => this.callbacks.onAction('jump_fire'));
+    document.getElementById('btn-cafe-media')?.addEventListener('click', () => this.openYouTubeModal('dj'));
     document.getElementById('btn-beach-fish')?.addEventListener('click', () => this.callbacks.onAction('fish'));
     document.getElementById('btn-beach-simit')?.addEventListener('click', () => this.callbacks.onAction('simit'));
     document.getElementById('btn-club-dance')?.addEventListener('click', () => this.callbacks.onAction('dance_toggle'));

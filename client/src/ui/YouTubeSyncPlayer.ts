@@ -253,6 +253,32 @@ export class YouTubeSyncPlayer {
     }
   }
 
+  playWithSound(): void {
+    if (!this.player || !this.ready) return;
+    try {
+      this.player.unMute();
+      this.player.playVideo();
+    } catch {
+      // ignore
+    }
+  }
+
+  togglePlayPause(): boolean {
+    if (!this.player || !this.ready) return false;
+    try {
+      const state = this.player.getPlayerState();
+      if (state === 1) {
+        this.player.pauseVideo();
+        return false;
+      }
+      this.player.unMute();
+      this.player.playVideo();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   destroy(): void {
     this.mountNonce++;
     this.ready = false;

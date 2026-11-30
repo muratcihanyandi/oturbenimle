@@ -40,14 +40,17 @@
       </div>
     </div>
 
-    <!-- Club DJ Widget (top-left inside Club) -->
-    <div id="club-dj-widget" class="hidden fixed top-14 left-2 z-20 max-w-[calc(100vw-16px)] sm:max-w-[360px] rounded-[10px] px-2 py-1.5 shadow-2xl" style="background: rgba(17, 20, 31, 0.92); border: 1px solid #a21caf;">
+    <!-- Club & Cafe Media/DJ Widget (top-left inside Club / Cafe) -->
+    <div id="club-dj-widget" class="hidden fixed top-14 left-2 z-20 max-w-[calc(100vw-16px)] sm:max-w-[380px] rounded-[10px] px-2 py-1.5 shadow-2xl" style="background: rgba(17, 20, 31, 0.92); border: 1px solid #a21caf;">
       <div class="flex items-center gap-2.5">
         <div id="dj-player-frame" class="w-[112px] h-[63px] shrink-0 rounded overflow-hidden bg-black"></div>
         <div class="min-w-0 flex-1 space-y-1">
           <div class="flex items-center justify-between gap-1">
-            <span class="text-[11px] font-bold text-fuchsia-300 truncate">🎧 Kulüp DJ</span>
+            <span id="dj-widget-title" class="text-[11px] font-bold text-fuchsia-300 truncate">🎧 Kulüp DJ</span>
             <div class="flex items-center gap-1 shrink-0">
+              <button id="btn-dj-play" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white" title="Başlat / Durdur">
+                ▶
+              </button>
               <button id="btn-dj-change" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">
                 Değiştir
               </button>

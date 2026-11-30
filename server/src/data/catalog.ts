@@ -26,10 +26,15 @@ export interface ClubTrack {
 }
 
 export const DEFAULT_CLUB_PLAYLIST: ClubTrack[] = [
-  { videoId: 'a58xaPrYhcQ', title: 'Kulüp Mix — YAMA' },
   { videoId: '4xDzrJKXOOY', title: 'Synthwave Radio — Neon Night Beats' },
-  { videoId: 'aKGCXYX7jN8', title: 'Gece Kulübü Mix' },
+  { videoId: 'jfKfPfyJRdk', title: 'Lofi Girl — Beats to Relax/Chill' },
+  { videoId: 'a58xaPrYhcQ', title: 'Kulüp Mix — YAMA' },
 ];
+
+export const DEFAULT_CAFE_TRACK: ClubTrack = {
+  videoId: 'jfKfPfyJRdk',
+  title: 'Kafe Lo-Fi & Yağmur Eşliği',
+};
 
 export const CAMPFIRE_SEAT_RADIUS = 3.3;
 

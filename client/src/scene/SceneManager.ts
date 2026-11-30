@@ -392,7 +392,7 @@ export class SceneManager {
 
     this.campfireHandle?.update(elapsed, delta, this.camera.position);
     this.cafeHandle?.update(elapsed);
-    this.beachHandle?.update(elapsed);
+    this.beachHandle?.update(elapsed, delta);
     this.clubHandle?.update(elapsed);
 
     for (const rig of this.avatars.values()) {

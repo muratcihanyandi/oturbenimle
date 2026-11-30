@@ -105,6 +105,12 @@ export interface ReportPayload {
   reason: string;
 }
 
+export interface WaitingState {
+  env: 'cafe' | 'beach';
+  onlineCount: number;
+  message: string;
+}
+
 export interface RoomSnapshot {
   roomId: string;
   env: EnvironmentId;

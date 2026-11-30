@@ -12,6 +12,7 @@ import type {
   PrivateInvitePayload,
   RoomSnapshot,
   SystemEvent,
+  WaitingState,
 } from '@shared/types';
 import { SoundEngine } from './audio/SoundEngine';
 import { SceneManager } from './scene/SceneManager';
@@ -76,6 +77,9 @@ const lobbyModal = new LobbyModal(
   (payload) => {
     soundEngine.unlock();
     socket.emit('lobby:join', payload);
+  },
+  () => {
+    socket.emit('match:cancel');
   }
 );
 
@@ -96,8 +100,10 @@ const roomHud = new RoomHud({
     socket.emit('room:action', { action, ...payload });
     if (action === 'throw_wood' || action === 'jump_fire' || action === 'fan_grill') {
       soundEngine.playSfx('fire');
-    } else if (action === 'fish' || action === 'simit') {
+    } else if (action === 'fish') {
       soundEngine.playSfx('splash');
+    } else if (action === 'simit') {
+      soundEngine.playSfx('seagull');
     } else {
       soundEngine.playSfx('action');
     }
@@ -137,10 +143,21 @@ socket.on('lobby:stats', (stats: LobbyStats) => {
   lobbyModal.updateStats(stats);
 });
 
+socket.on('match:waiting', (waiting: WaitingState) => {
+  currentRoom = null;
+  joystick.setVisible(false);
+  roomHud.hide();
+  sceneManager.clearPlayers();
+  sceneManager.setEnvironment(waiting.env);
+  soundEngine.setEnvironment(waiting.env);
+  lobbyModal.showWaiting(waiting);
+});
+
 socket.on('room:joined', (snapshot: RoomSnapshot) => {
   currentRoom = snapshot;
   boardStrokesCache = [...snapshot.boardStrokes];
 
+  lobbyModal.hideWaiting();
   lobbyModal.hide();
   sceneManager.setEnvironment(snapshot.env);
   sceneManager.syncPlayers(snapshot.players, snapshot.selfId);
@@ -212,6 +229,9 @@ socket.on('room:action', (act: ActionBroadcast) => {
     }
   } else {
     sceneManager.triggerPlayerAction(act.playerId, act.action, act.until, act.meta);
+    if (act.action === 'simit' && act.playerId !== currentRoom?.selfId) {
+      soundEngine.playSfx('seagull');
+    }
     if (act.playerId === currentRoom?.selfId) {
       if (act.action === 'heat_item' && act.itemLabel) {
         roomHud.setHeldItem(act.itemLabel, true);

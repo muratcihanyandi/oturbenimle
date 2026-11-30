@@ -126,6 +126,49 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
   io.on('connection', (socket) => {
     socket.emit('lobby:stats', roomManager.getLobbyStats());
 
+    const applyRoomTransition = (
+      result: ReturnType<RoomManager['joinGroupRoom']>,
+      oldPartnerId?: string
+    ) => {
+      if (!result.ok) {
+        socket.emit('error:toast', result.error || 'İşlem gerçekleştirilemedi.');
+        return;
+      }
+
+      if (result.leftRoomId) {
+        socket.leave(result.leftRoomId);
+        if (result.partnerMovedSnapshot && oldPartnerId) {
+          io.sockets.sockets.get(oldPartnerId)?.leave(result.leftRoomId);
+        }
+      }
+
+      if (result.waiting) {
+        socket.emit('match:waiting', result.waiting);
+        emitBroadcasts(result.broadcasts);
+        scheduleLobbyBroadcast();
+        return;
+      }
+
+      if (!result.snapshot) {
+        socket.emit('error:toast', 'Odaya girilemedi.');
+        return;
+      }
+
+      socket.join(result.snapshot.roomId);
+      socket.emit('room:joined', result.snapshot);
+
+      if (result.partnerMovedSnapshot) {
+        const partnerSock = io.sockets.sockets.get(result.partnerMovedSnapshot.socketId);
+        if (partnerSock) {
+          partnerSock.join(result.snapshot.roomId);
+          partnerSock.emit('room:joined', result.partnerMovedSnapshot.snapshot);
+        }
+      }
+
+      emitBroadcasts(result.broadcasts, result.partnerMovedSnapshot ? undefined : socket.id);
+      scheduleLobbyBroadcast();
+    };
+
     socket.on(
       'lobby:join',
       (payload: { nickname?: unknown; gender?: unknown; env?: EnvironmentId; roomId?: string }) => {
@@ -144,20 +187,15 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
             ? roomManager.joinMatchmaking(socket.id, profile, env)
             : roomManager.joinGroupRoom(socket.id, profile, payload?.roomId || `${env}-1`);
 
-        if (!result.ok || !result.snapshot) {
-          socket.emit('error:toast', result.error || 'Odaya girilemedi.');
-          return;
-        }
-
-        if (result.leftRoomId) {
-          socket.leave(result.leftRoomId);
-        }
-        socket.join(result.snapshot.roomId);
-        socket.emit('room:joined', result.snapshot);
-        emitBroadcasts(result.broadcasts, socket.id);
-        scheduleLobbyBroadcast();
+        applyRoomTransition(result);
       }
     );
+
+    socket.on('match:cancel', () => {
+      if (roomManager.cancelMatchmaking(socket.id)) {
+        scheduleLobbyBroadcast();
+      }
+    });
 
     socket.on('room:next_match', () => {
       if (!moderation.checkRateLimit(socket.id, 'action', 6, 5000)) {
@@ -165,15 +203,7 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
         return;
       }
       const result = roomManager.nextMatch(socket.id);
-      if (!result.ok || !result.snapshot) {
-        socket.emit('error:toast', result.error || 'Yeni eşleşme bulunamadı.');
-        return;
-      }
-      if (result.leftRoomId) socket.leave(result.leftRoomId);
-      socket.join(result.snapshot.roomId);
-      socket.emit('room:joined', result.snapshot);
-      emitBroadcasts(result.broadcasts, socket.id);
-      scheduleLobbyBroadcast();
+      applyRoomTransition(result);
     });
 
     socket.on('room:teleport', (payload: { env?: EnvironmentId }) => {
@@ -188,32 +218,7 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
           : undefined;
 
       const result = roomManager.teleport(socket.id, targetEnv);
-      if (!result.ok || !result.snapshot) {
-        socket.emit('error:toast', result.error || 'Işınlanma başarısız.');
-        return;
-      }
-
-      if (result.leftRoomId) {
-        socket.leave(result.leftRoomId);
-        if (result.partnerMovedSnapshot && oldPartner) {
-          const partnerSock = io.sockets.sockets.get(oldPartner.id);
-          partnerSock?.leave(result.leftRoomId);
-        }
-      }
-
-      socket.join(result.snapshot.roomId);
-      socket.emit('room:joined', result.snapshot);
-
-      if (result.partnerMovedSnapshot) {
-        const partnerSock = io.sockets.sockets.get(result.partnerMovedSnapshot.socketId);
-        if (partnerSock) {
-          partnerSock.join(result.snapshot.roomId);
-          partnerSock.emit('room:joined', result.partnerMovedSnapshot.snapshot);
-        }
-      }
-
-      emitBroadcasts(result.broadcasts, result.partnerMovedSnapshot ? undefined : socket.id);
-      scheduleLobbyBroadcast();
+      applyRoomTransition(result, oldPartner?.id);
     });
 
     socket.on('room:leave', () => {

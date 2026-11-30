@@ -13,8 +13,10 @@ import type {
   RoomSnapshot,
   RoomSummary,
   SystemEvent,
+  WaitingState,
 } from '../../../shared/types.js';
 import {
+  DEFAULT_CAFE_TRACK,
   DEFAULT_CLUB_PLAYLIST,
   ENVIRONMENTS,
   FISH_CATCHES,
@@ -70,10 +72,18 @@ export interface RoomMutationResult {
   ok: boolean;
   error?: string;
   snapshot?: RoomSnapshot;
+  waiting?: WaitingState;
   leftRoomId?: string;
   joinedRoomId?: string;
   partnerMovedSnapshot?: { socketId: string; snapshot: RoomSnapshot };
   broadcasts: RoomEventTarget[];
+}
+
+interface CafeQueueEntry {
+  socketId: string;
+  profile: PlayerProfile;
+  avoidPartnerId?: string;
+  queuedAt: number;
 }
 
 export class RoomManager {
@@ -82,6 +92,7 @@ export class RoomManager {
   private readonly socketProfiles = new Map<string, PlayerProfile>();
   private readonly pendingInvites = new Map<string, { fromId: string; fromNickname: string; createdAt: number }>();
   private readonly lastPeeIndex = new Map<string, number>();
+  private cafeQueue: CafeQueueEntry[] = [];
   private pairCounter = 1;
   private privateCounter = 1;
 
@@ -143,7 +154,8 @@ export class RoomManager {
       }
     }
 
-    const onlineCount = this.socketToRoom.size;
+    envCounts.cafe += this.cafeQueue.length;
+    const onlineCount = this.socketToRoom.size + this.cafeQueue.length;
     return { onlineCount, envCounts, rooms };
   }
 
@@ -169,11 +181,21 @@ export class RoomManager {
 
     const broadcasts: RoomEventTarget[] = [];
     const leftRoomId = this.leaveCurrentRoomInternal(socketId, broadcasts);
+    this.removeFromQueues(socketId);
 
     this.socketProfiles.set(socketId, profile);
     const seatIndex = this.allocateSeatIndex(targetRoom);
     const spawn =
       targetRoom.env === 'campfire' ? getCampfireSeatPos(seatIndex, targetRoom.max) : getClubSpawnPos(seatIndex);
+
+    // Refresh Club track start time when the first user enters an empty club room
+    if (targetRoom.env === 'club' && targetRoom.players.size === 0 && targetRoom.cinema) {
+      const now = Date.now();
+      targetRoom.cinema.startedAt = now;
+      targetRoom.cinema.updatedAt = now;
+      targetRoom.cinema.positionSec = 0;
+      targetRoom.cinema.isPlaying = true;
+    }
 
     const player: PlayerState = {
       id: socketId,
@@ -221,8 +243,93 @@ export class RoomManager {
   ): RoomMutationResult {
     const broadcasts: RoomEventTarget[] = [];
     const leftRoomId = this.leaveCurrentRoomInternal(socketId, broadcasts);
+    this.removeFromQueues(socketId);
 
     this.socketProfiles.set(socketId, profile);
+
+    if (env === 'cafe') {
+      // Cafe strictly pairs 1 female + 1 male; wait in queue until an opposite-gender match arrives
+      let matchIdx = this.cafeQueue.findIndex(
+        (q) => q.socketId !== socketId && q.profile.gender !== profile.gender && q.socketId !== avoidPartnerId
+      );
+      if (matchIdx === -1) {
+        matchIdx = this.cafeQueue.findIndex(
+          (q) => q.socketId !== socketId && q.profile.gender !== profile.gender
+        );
+      }
+
+      if (matchIdx === -1) {
+        this.cafeQueue.push({ socketId, profile, avoidPartnerId, queuedAt: Date.now() });
+        const stats = this.getLobbyStats();
+        return {
+          ok: true,
+          leftRoomId,
+          waiting: {
+            env: 'cafe',
+            onlineCount: stats.onlineCount,
+            message: 'Başka bir oyuncu bu ortamı seçtiği an otomatik eşleşeceksiniz.',
+          },
+          broadcasts,
+        };
+      }
+
+      const [partnerEntry] = this.cafeQueue.splice(matchIdx, 1);
+      const newRoom = this.createPairRoom('cafe');
+      const pos0 = getCafeSeatPos(0);
+      const pos1 = getCafeSeatPos(1);
+
+      const pPartner: PlayerState = {
+        id: partnerEntry.socketId,
+        nickname: partnerEntry.profile.nickname,
+        gender: partnerEntry.profile.gender,
+        seatIndex: 0,
+        x: pos0.x,
+        z: pos0.z,
+        rotY: pos0.rotY,
+        seated: true,
+        dancing: false,
+        heldItem: null,
+        action: null,
+        actionUntil: 0,
+      };
+      const pSelf: PlayerState = {
+        id: socketId,
+        nickname: profile.nickname,
+        gender: profile.gender,
+        seatIndex: 1,
+        x: pos1.x,
+        z: pos1.z,
+        rotY: pos1.rotY,
+        seated: true,
+        dancing: false,
+        heldItem: null,
+        action: null,
+        actionUntil: 0,
+      };
+
+      newRoom.players.set(pPartner.id, pPartner);
+      newRoom.players.set(pSelf.id, pSelf);
+      this.socketToRoom.set(pPartner.id, newRoom.id);
+      this.socketToRoom.set(pSelf.id, newRoom.id);
+
+      broadcasts.push({
+        roomId: newRoom.id,
+        event: 'room:system',
+        payload: this.makeSystemEvent(`✨ ${pPartner.nickname} ve ${pSelf.nickname} kafede masaya oturdu!`, 'match'),
+      });
+
+      return {
+        ok: true,
+        leftRoomId,
+        joinedRoomId: newRoom.id,
+        snapshot: this.buildSnapshot(newRoom, socketId),
+        partnerMovedSnapshot: {
+          socketId: pPartner.id,
+          snapshot: this.buildSnapshot(newRoom, pPartner.id),
+        },
+        broadcasts,
+      };
+    }
 
     let candidate: InternalRoom | undefined;
     let fallback: InternalRoom | undefined;
@@ -241,7 +348,7 @@ export class RoomManager {
     }
     const targetRoom = candidate ?? fallback ?? this.createPairRoom(env);
     const seatIndex = this.allocateSeatIndex(targetRoom);
-    const spawn = env === 'cafe' ? getCafeSeatPos(seatIndex) : getBeachSeatPos(seatIndex);
+    const spawn = getBeachSeatPos(seatIndex);
 
     const player: PlayerState = {
       id: socketId,
@@ -524,7 +631,18 @@ export class RoomManager {
     };
   }
 
+  cancelMatchmaking(socketId: string): boolean {
+    const before = this.cafeQueue.length;
+    this.removeFromQueues(socketId);
+    return this.cafeQueue.length !== before;
+  }
+
+  private removeFromQueues(socketId: string): void {
+    this.cafeQueue = this.cafeQueue.filter((q) => q.socketId !== socketId);
+  }
+
   leaveRoom(socketId: string): { leftRoomId?: string; broadcasts: RoomEventTarget[] } {
+    this.removeFromQueues(socketId);
     const broadcasts: RoomEventTarget[] = [];
     const leftRoomId = this.leaveCurrentRoomInternal(socketId, broadcasts);
     return { leftRoomId, broadcasts };
@@ -925,7 +1043,7 @@ export class RoomManager {
     if (!room) return [];
     const player = room.players.get(socketId);
     if (!player) return [];
-    if (room.env !== 'campfire' && room.env !== 'club') return [];
+    if (room.env !== 'campfire' && room.env !== 'club' && room.env !== 'cafe') return [];
 
     const now = Date.now();
     const cinema: CinemaState = {
@@ -939,9 +1057,12 @@ export class RoomManager {
     };
     room.cinema = cinema;
 
-    const label = room.env === 'club'
-      ? `🎧 ${player.nickname} DJ kabininde yeni parça açtı.`
-      : `🎬 ${player.nickname} perdede bir video açtı. İzlemek için perdeye dokun.`;
+    const label =
+      room.env === 'club'
+        ? `🎧 ${player.nickname} DJ kabininde yeni parça açtı.`
+        : room.env === 'cafe'
+          ? `🎵 ${player.nickname} kafede müzik/video açtı.`
+          : `🎬 ${player.nickname} perdede bir video açtı. İzlemek için perdeye dokun.`;
 
     return [
       { roomId: room.id, event: 'cinema:update', payload: cinema },
@@ -956,7 +1077,7 @@ export class RoomManager {
   ): { roomId: string; cinema: CinemaState } | null {
     const room = this.getPlayerRoom(socketId);
     if (!room || !room.cinema) return null;
-    if (room.env !== 'campfire' && room.env !== 'club') return null;
+    if (room.env !== 'campfire' && room.env !== 'club' && room.env !== 'cafe') return null;
 
     const now = Date.now();
     const safePos = Number.isFinite(positionSec) ? Math.max(0, Math.min(86400, positionSec)) : 0;
@@ -977,7 +1098,7 @@ export class RoomManager {
 
   clearCinema(socketId: string): RoomEventTarget[] {
     const room = this.getPlayerRoom(socketId);
-    if (!room || room.env !== 'campfire') return [];
+    if (!room || (room.env !== 'campfire' && room.env !== 'cafe')) return [];
     const player = room.players.get(socketId);
     if (!player || !room.cinema) return [];
     room.cinema = null;
@@ -986,7 +1107,7 @@ export class RoomManager {
       {
         roomId: room.id,
         event: 'room:system',
-        payload: this.makeSystemEvent(`🎬 ${player.nickname} perdedeki videoyu kapattı.`, 'action'),
+        payload: this.makeSystemEvent(`🎬 ${player.nickname} oynatılan videoyu kapattı.`, 'action'),
       },
     ];
   }
@@ -1090,6 +1211,19 @@ export class RoomManager {
 
   private createPairRoom(env: 'cafe' | 'beach'): InternalRoom {
     const id = `${env}-pair-${this.pairCounter++}`;
+    const now = Date.now();
+    const initialCinema: CinemaState | null =
+      env === 'cafe'
+        ? {
+            videoId: DEFAULT_CAFE_TRACK.videoId,
+            title: DEFAULT_CAFE_TRACK.title,
+            startedBy: 'Kafe Radyo',
+            startedAt: now,
+            isPlaying: true,
+            positionSec: 0,
+            updatedAt: now,
+          }
+        : null;
     const room: InternalRoom = {
       id,
       env,
@@ -1099,7 +1233,7 @@ export class RoomManager {
       isPrivate: false,
       players: new Map(),
       recentMessages: [],
-      cinema: null,
+      cinema: initialCinema,
       boardStrokes: [],
       lastPartnerOf: new Map(),
       fireLevel: 0.65,

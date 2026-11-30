@@ -6,7 +6,9 @@ export class SoundEngine {
   private currentEnv: EnvironmentId | null = null;
   private ambientGain: GainNode | null = null;
   private ambientTimer: number | null = null;
+  private ambientExtraTimer: number | null = null;
   private ambientSource: AudioBufferSourceNode | null = null;
+  private lfoOsc: OscillatorNode | null = null;
 
   isMuted(): boolean {
     return this.muted;
@@ -15,7 +17,8 @@ export class SoundEngine {
   toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.ambientGain && this.ctx) {
-      this.ambientGain.gain.setTargetAtTime(this.muted ? 0 : 0.08, this.ctx.currentTime, 0.08);
+      const targetGain = this.currentEnv === 'beach' ? 0.14 : 0.08;
+      this.ambientGain.gain.setTargetAtTime(this.muted ? 0 : targetGain, this.ctx.currentTime, 0.08);
     }
     return this.muted;
   }
@@ -41,12 +44,20 @@ export class SoundEngine {
     if (!this.ctx) return;
 
     const gain = this.ctx.createGain();
-    gain.gain.value = this.muted ? 0 : 0.08;
+    const level = env === 'beach' ? 0.14 : 0.08;
+    gain.gain.value = this.muted ? 0 : level;
     gain.connect(this.ctx.destination);
     this.ambientGain = gain;
 
-    if (env === 'campfire' || env === 'beach' || env === 'cafe') {
+    if (env === 'campfire' || env === 'cafe') {
       this.startNoiseBed(env, gain);
+    } else if (env === 'beach') {
+      this.startOceanWaves(gain);
+      this.ambientExtraTimer = window.setInterval(() => {
+        if (!this.muted && this.currentEnv === 'beach' && Math.random() < 0.55) {
+          this.playSeagullCry();
+        }
+      }, 6500);
     } else if (env === 'club') {
       this.startClubPulse(gain);
     }
@@ -56,6 +67,19 @@ export class SoundEngine {
     if (this.ambientTimer !== null) {
       window.clearInterval(this.ambientTimer);
       this.ambientTimer = null;
+    }
+    if (this.ambientExtraTimer !== null) {
+      window.clearInterval(this.ambientExtraTimer);
+      this.ambientExtraTimer = null;
+    }
+    if (this.lfoOsc) {
+      try {
+        this.lfoOsc.stop();
+        this.lfoOsc.disconnect();
+      } catch {
+        // ignore
+      }
+      this.lfoOsc = null;
     }
     if (this.ambientSource) {
       try {
@@ -76,7 +100,7 @@ export class SoundEngine {
     }
   }
 
-  private startNoiseBed(env: 'campfire' | 'cafe' | 'beach', target: GainNode): void {
+  private startNoiseBed(env: 'campfire' | 'cafe', target: GainNode): void {
     if (!this.ctx) return;
     const bufferSize = this.ctx.sampleRate * 2;
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
@@ -87,8 +111,8 @@ export class SoundEngine {
       const white = Math.random() * 2 - 1;
       lastOut = (lastOut + 0.03 * white) / 1.03;
       data[i] = lastOut * 2.5;
-      if (env === 'campfire' && Math.random() < 0.002) {
-        data[i] += (Math.random() - 0.5) * 0.65;
+      if (env === 'campfire' && Math.random() < 0.0022) {
+        data[i] += (Math.random() - 0.5) * 0.7;
       }
     }
 
@@ -97,9 +121,9 @@ export class SoundEngine {
     src.loop = true;
 
     const filter = this.ctx.createBiquadFilter();
-    filter.type = env === 'beach' ? 'lowpass' : 'bandpass';
-    filter.frequency.value = env === 'campfire' ? 520 : env === 'beach' ? 420 : 340;
-    filter.Q.value = env === 'beach' ? 0.7 : 1.1;
+    filter.type = 'bandpass';
+    filter.frequency.value = env === 'campfire' ? 520 : 340;
+    filter.Q.value = 1.1;
 
     src.connect(filter);
     filter.connect(target);
@@ -107,31 +131,131 @@ export class SoundEngine {
     this.ambientSource = src;
   }
 
+  private startOceanWaves(target: GainNode): void {
+    if (!this.ctx) return;
+    const bufferSize = this.ctx.sampleRate * 4;
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+
+    let lastOut = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.025 * white) / 1.025;
+      data[i] = lastOut * 3.0;
+    }
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 480;
+    filter.Q.value = 0.6;
+
+    // Periodic ocean wave swell LFO
+    const waveGain = this.ctx.createGain();
+    waveGain.gain.value = 0.55;
+
+    const lfo = this.ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 0.19; // ~5.2s wave period
+
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.value = 0.38;
+    lfo.connect(lfoGain);
+    lfoGain.connect(waveGain.gain);
+
+    const lfoFreqGain = this.ctx.createGain();
+    lfoFreqGain.gain.value = 280;
+    lfo.connect(lfoFreqGain);
+    lfoFreqGain.connect(filter.frequency);
+
+    src.connect(filter);
+    filter.connect(waveGain);
+    waveGain.connect(target);
+
+    src.start();
+    lfo.start();
+    this.ambientSource = src;
+    this.lfoOsc = lfo;
+  }
+
   private startClubPulse(target: GainNode): void {
     if (!this.ctx) return;
+    let step = 0;
     const beat = () => {
       if (!this.ctx || this.muted || this.currentEnv !== 'club') return;
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const env = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(110, now);
-      osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
-      env.gain.setValueAtTime(0.35, now);
+      osc.frequency.setValueAtTime(118, now);
+      osc.frequency.exponentialRampToValueAtTime(44, now + 0.13);
+      env.gain.setValueAtTime(0.28, now);
       env.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       osc.connect(env);
       env.connect(target);
       osc.start(now);
       osc.stop(now + 0.18);
+
+      // Off-beat subtle synth chord / bass
+      if (step % 2 === 1) {
+        const chordNotes = [220, 261.63, 329.63, 293.66];
+        const note = chordNotes[Math.floor(step / 2) % chordNotes.length];
+        const synth = this.ctx.createOscillator();
+        const sg = this.ctx.createGain();
+        synth.type = 'triangle';
+        synth.frequency.setValueAtTime(note, now);
+        sg.gain.setValueAtTime(0.08, now);
+        sg.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        synth.connect(sg);
+        sg.connect(target);
+        synth.start(now);
+        synth.stop(now + 0.19);
+      }
+      step++;
     };
     beat();
-    this.ambientTimer = window.setInterval(beat, 500);
+    this.ambientTimer = window.setInterval(beat, 460);
   }
 
-  playSfx(kind: 'chat' | 'action' | 'match' | 'splash' | 'fire'): void {
+  playSeagullCry(): void {
     if (this.muted) return;
     this.unlock();
     if (!this.ctx) return;
+
+    const base = this.ctx.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const t = base + i * 0.24;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1350 + i * 120, t);
+      osc.frequency.linearRampToValueAtTime(1750, t + 0.06);
+      osc.frequency.exponentialRampToValueAtTime(980, t + 0.19);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.055, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.21);
+    }
+  }
+
+  playSfx(kind: 'chat' | 'action' | 'match' | 'splash' | 'fire' | 'seagull'): void {
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    if (kind === 'seagull') {
+      this.playSeagullCry();
+      this.playSfx('splash');
+      return;
+    }
 
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();

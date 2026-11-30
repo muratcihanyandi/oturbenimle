@@ -65,21 +65,44 @@ describe('RoomManager', () => {
     expect(ninth.error).toContain('8/8');
   });
 
-  it('pairs 1-on-1 matchmaking users and teleports them together', () => {
+  it('enforces 1-female + 1-male pairing with waiting queue in cafe and supports teleporting together', () => {
     const rm = new RoomManager();
-    const r1 = rm.joinMatchmaking('p1', { nickname: 'Deniz', gender: 'female' }, 'cafe');
-    const r2 = rm.joinMatchmaking('p2', { nickname: 'Kaan', gender: 'male' }, 'cafe');
+    const f1 = rm.joinMatchmaking('f1', { nickname: 'Deniz', gender: 'female' }, 'cafe');
+    const f2 = rm.joinMatchmaking('f2', { nickname: 'Ece', gender: 'female' }, 'cafe');
 
-    expect(r1.ok).toBe(true);
-    expect(r2.ok).toBe(true);
-    expect(r1.snapshot?.roomId).toBe(r2.snapshot?.roomId);
-    expect(r2.snapshot?.players).toHaveLength(2);
+    expect(f1.ok).toBe(true);
+    expect(f1.waiting?.env).toBe('cafe');
+    expect(f1.snapshot).toBeUndefined();
+    expect(f2.ok).toBe(true);
+    expect(f2.waiting?.env).toBe('cafe');
+    expect(rm.getLobbyStats().onlineCount).toBe(2);
 
-    const tp = rm.teleport('p1', 'beach');
+    // Cancel one waiting female
+    expect(rm.cancelMatchmaking('f2')).toBe(true);
+    expect(rm.getLobbyStats().onlineCount).toBe(1);
+
+    // Male joins cafe -> pairs with remaining female f1 and assigns default cafe music
+    const m1 = rm.joinMatchmaking('m1', { nickname: 'Kaan', gender: 'male' }, 'cafe');
+    expect(m1.ok).toBe(true);
+    expect(m1.snapshot?.env).toBe('cafe');
+    expect(m1.snapshot?.players).toHaveLength(2);
+    expect(m1.snapshot?.cinema?.videoId).toBeTruthy();
+    expect(m1.partnerMovedSnapshot?.socketId).toBe('f1');
+    expect(m1.partnerMovedSnapshot?.snapshot.roomId).toBe(m1.snapshot?.roomId);
+
+    // Custom YouTube works in cafe too
+    const cafeEvents = rm.updateCinema('m1', '4xDzrJKXOOY', 'Kafe Parçam');
+    const cafeCinemaPayload = cafeEvents.find((e) => e.event === 'cinema:update')?.payload as { videoId: string } | undefined;
+    expect(cafeCinemaPayload?.videoId).toBe('4xDzrJKXOOY');
+    const cafeSync = rm.syncCinemaPlayback('f1', false, 18.5);
+    expect(cafeSync?.cinema.isPlaying).toBe(false);
+    expect(cafeSync.cinema?.positionSec).toBeCloseTo(18.5, 1);
+
+    const tp = rm.teleport('m1', 'beach');
     expect(tp.ok).toBe(true);
     expect(tp.snapshot?.env).toBe('beach');
     expect(tp.snapshot?.players).toHaveLength(2);
-    expect(tp.partnerMovedSnapshot?.socketId).toBe('p2');
+    expect(tp.partnerMovedSnapshot?.socketId).toBe('f1');
     expect(tp.partnerMovedSnapshot?.snapshot.env).toBe('beach');
   });
 
@@ -234,5 +257,51 @@ describe('Socket.IO & HTTP Integration', () => {
     const reportContent = fs.readFileSync(reportPath, 'utf8');
     expect(reportContent).toContain('Test bildirimi');
     expect(reportContent).toContain('Emre');
+  });
+
+  it('queues same-gender cafe players with match:waiting and pairs when opposite gender joins', async () => {
+    const dir = makeTempDir();
+    const handle = createAppServer(dir);
+    await new Promise<void>((resolve) => handle.httpServer.listen(0, '127.0.0.1', resolve));
+    const addr = handle.httpServer.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    cleanups.push(async () => {
+      await handle.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    const f1 = clientIo(baseUrl, { transports: ['websocket'] });
+    const f2 = clientIo(baseUrl, { transports: ['websocket'] });
+    const m1 = clientIo(baseUrl, { transports: ['websocket'] });
+    cleanups.push(async () => {
+      f1.disconnect();
+      f2.disconnect();
+      m1.disconnect();
+    });
+
+    const f1Waiting = new Promise<{ env: string; onlineCount: number }>((resolve) => f1.once('match:waiting', resolve));
+    f1.emit('lobby:join', { nickname: 'Selin', gender: 'female', env: 'cafe' });
+    const w1 = await f1Waiting;
+    expect(w1.env).toBe('cafe');
+
+    const f2Waiting = new Promise<{ env: string }>((resolve) => f2.once('match:waiting', resolve));
+    f2.emit('lobby:join', { nickname: 'Buse', gender: 'female', env: 'cafe' });
+    const w2 = await f2Waiting;
+    expect(w2.env).toBe('cafe');
+
+    f2.emit('match:cancel');
+    await new Promise((r) => setTimeout(r, 80));
+
+    const f1Joined = new Promise<RoomSnapshot>((resolve) => f1.once('room:joined', resolve));
+    const m1Joined = new Promise<RoomSnapshot>((resolve) => m1.once('room:joined', resolve));
+    m1.emit('lobby:join', { nickname: 'Mert', gender: 'male', env: 'cafe' });
+
+    const [snapF1, snapM1] = await Promise.all([f1Joined, m1Joined]);
+    expect(snapF1.env).toBe('cafe');
+    expect(snapM1.roomId).toBe(snapF1.roomId);
+    expect(snapM1.players).toHaveLength(2);
+    expect(snapM1.cinema?.videoId).toBeTruthy();
   });
 });
