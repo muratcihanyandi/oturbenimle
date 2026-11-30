@@ -53,9 +53,12 @@ export class RoomHud {
   private djMuted = false;
   private currentDjVideoId = '';
   private heldItemLabel: string | null = null;
+  private heldItemId: string | null = null;
   private heldItemHeated = false;
+  private currentFireLevel = 0.65;
   private activeCinema: CinemaState | null = null;
   private cinemaJoined = false;
+  private cinemaUserGesture = false;
   private lastScreenBounds: ScreenBounds | null = null;
   private lastAppliedRect = '';
 
@@ -98,7 +101,9 @@ export class RoomHud {
     this.isDancing = self?.dancing ?? snapshot.env === 'club';
     this.isSeated = self?.seated ?? true;
     this.heldItemLabel = self?.heldItem ?? null;
+    this.heldItemId = self?.heldItemId ?? null;
     this.heldItemHeated = Boolean(self?.heldHeated);
+    this.currentFireLevel = snapshot.campfireStatus?.fireLevel ?? 0.65;
 
     this.topHud.classList.remove('hidden');
     this.bottomBar.classList.remove('hidden');
@@ -167,10 +172,24 @@ export class RoomHud {
     this.updateStandButton();
   }
 
-  setHeldItem(heldItem: string | null, heated: boolean): void {
+  setHeldItem(heldItem: string | null, heated: boolean, itemId?: string | null): void {
     this.heldItemLabel = heldItem;
     this.heldItemHeated = heated;
+    if (itemId !== undefined) {
+      this.heldItemId = itemId;
+    } else if (!heldItem) {
+      this.heldItemId = null;
+    }
     if (this.currentSnapshot) {
+      this.renderActionButtons(this.currentSnapshot.env);
+    }
+  }
+
+  setCampfireFireLevel(fireLevel: number): void {
+    const prevDead = this.currentFireLevel <= 0.2;
+    const nextDead = fireLevel <= 0.2;
+    this.currentFireLevel = fireLevel;
+    if (prevDead !== nextDead && this.currentSnapshot && this.heldItemLabel) {
       this.renderActionButtons(this.currentSnapshot.env);
     }
   }
@@ -221,19 +240,34 @@ export class RoomHud {
       return;
     }
 
-    const l = Math.round(bounds.left);
-    const t = Math.round(bounds.top);
-    const w = Math.round(bounds.width);
-    const h = Math.round(bounds.height);
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    // YouTube embedded player blocks playback below ~200px width; enforce minimum usable size on mobile
+    const minW = viewW < 640 ? Math.min(260, viewW - 16) : 210;
+    const width = Math.max(minW, bounds.width);
+    const height = Math.max(Math.round(width * (9 / 16)), bounds.height);
+
+    const centerX = bounds.left + bounds.width / 2;
+    const centerY = bounds.top + bounds.height / 2;
+    const rawLeft = centerX - width / 2;
+    const rawTop = centerY - height / 2;
+
+    const left = Math.max(8, Math.min(viewW - width - 8, rawLeft));
+    const top = Math.max(54, Math.min(viewH - height - 150, rawTop));
+
+    const l = Math.round(left);
+    const t = Math.round(top);
+    const w = Math.round(width);
+    const h = Math.round(height);
     const key = `${l},${t},${w},${h}`;
 
     this.movieOverlay.classList.remove('hidden');
     if (key !== this.lastAppliedRect) {
       this.lastAppliedRect = key;
-      this.movieOverlay.style.left = `${bounds.left}px`;
-      this.movieOverlay.style.top = `${bounds.top}px`;
-      this.movieOverlay.style.width = `${bounds.width}px`;
-      this.movieOverlay.style.height = `${bounds.height}px`;
+      this.movieOverlay.style.left = `${left}px`;
+      this.movieOverlay.style.top = `${top}px`;
+      this.movieOverlay.style.width = `${width}px`;
+      this.movieOverlay.style.height = `${height}px`;
     }
   }
 
@@ -256,7 +290,8 @@ export class RoomHud {
     }
   }
 
-  private renderCampfireCinemaOverlay(): void {
+  private renderCampfireCinemaOverlay(userGesture = false): void {
+    this.cinemaUserGesture = userGesture;
     if (!this.activeCinema) {
       this.movieOverlay.innerHTML = '';
       this.movieOverlay.classList.add('hidden');
@@ -277,7 +312,7 @@ export class RoomHud {
       `;
       this.movieOverlay.querySelector('#btn-join-cinema')?.addEventListener('click', () => {
         this.cinemaJoined = true;
-        this.renderCampfireCinemaOverlay();
+        this.renderCampfireCinemaOverlay(true);
       });
       return;
     }
@@ -292,7 +327,8 @@ export class RoomHud {
       >✕</button>
     `;
     const host = this.movieOverlay.querySelector('#movie-iframe-host') as HTMLElement;
-    this.mountYouTubeIframe(host, this.activeCinema.videoId, false, this.activeCinema.startedAt);
+    this.mountYouTubeIframe(host, this.activeCinema.videoId, false, this.activeCinema.startedAt, Boolean(this.cinemaUserGesture));
+    this.cinemaUserGesture = false;
     this.movieOverlay.querySelector('#btn-close-cinema-all')?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.callbacks.onClearCinema();
@@ -518,8 +554,12 @@ export class RoomHud {
 
     let heldControls = '';
     if (this.heldItemLabel) {
-      if (env === 'campfire' && !this.heldItemHeated) {
-        heldControls += `<button type="button" id="btn-heat-item" class="action-pill bg-orange-600 text-white">🔥 Ateşte Isıt</button>`;
+      const itemDef = MENUS[env]?.find((m) => m.id === this.heldItemId);
+      if (env === 'campfire' && itemDef?.heatable && !this.heldItemHeated) {
+        const fireOut = this.currentFireLevel <= 0.2;
+        heldControls += fireOut
+          ? `<button type="button" id="btn-heat-item" class="action-pill bg-slate-700 text-amber-300 opacity-85">🔥 Ateş Sönük (Odun At)</button>`
+          : `<button type="button" id="btn-heat-item" class="action-pill bg-orange-600 text-white">🔥 Ateşte Isıt</button>`;
       }
       heldControls += `<button type="button" id="btn-consume-item" class="action-pill bg-emerald-600 text-white">😋 Ye / İç</button>`;
     }
@@ -673,13 +713,22 @@ export class RoomHud {
     this.modalBackdrop.innerHTML = '';
   }
 
-  private mountYouTubeIframe(container: HTMLElement, videoId: string, muted: boolean, startedAt?: number): void {
-    const muteParam = muted ? '1' : '0';
+  private mountYouTubeIframe(
+    container: HTMLElement,
+    videoId: string,
+    muted: boolean,
+    startedAt?: number,
+    userGesture = false
+  ): void {
+    const isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
+    // Mobile browsers block unmuted autoplay inside iframes unless triggered synchronously from a click
+    const shouldMute = muted || (isMobile && !userGesture);
+    const muteParam = shouldMute ? '1' : '0';
     const startSec = startedAt ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0;
     const startParam = startSec > 2 ? `&start=${startSec}` : '';
     container.innerHTML = `<iframe class="w-full h-full border-0" title="YouTube video player" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(
       videoId
-    )}?autoplay=1&mute=${muteParam}&playsinline=1&rel=0${startParam}" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
+    )}?autoplay=1&mute=${muteParam}&controls=1&playsinline=1&rel=0${startParam}" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
   }
 
   private scrollFeed(): void {

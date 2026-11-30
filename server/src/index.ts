@@ -109,11 +109,13 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
   };
 
   const emitBroadcasts = (
-    broadcasts: Array<{ roomId: string; event: string; payload: unknown }>,
+    broadcasts: Array<{ roomId: string; event: string; payload: unknown; targetSocketId?: string }>,
     excludeSocketId?: string
   ) => {
     for (const item of broadcasts) {
-      if (excludeSocketId && item.event === 'player:joined') {
+      if (item.targetSocketId) {
+        io.to(item.targetSocketId).emit(item.event, item.payload);
+      } else if (excludeSocketId && item.event === 'player:joined') {
         io.to(item.roomId).except(excludeSocketId).emit(item.event, item.payload);
       } else {
         io.to(item.roomId).emit(item.event, item.payload);

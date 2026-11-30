@@ -53,7 +53,18 @@ export interface RoomEventTarget {
   roomId: string;
   event: string;
   payload: unknown;
+  targetSocketId?: string;
 }
+
+const PEE_TREE_SPOTS: Array<{ spotX: number; spotZ: number; treeX: number; treeZ: number }> = [
+  { spotX: 8.2, spotZ: 0.0, treeX: 9.2, treeZ: 0.0 },
+  { spotX: 5.3, spotZ: 6.1, treeX: 6.0, treeZ: 6.9 },
+  { spotX: -1.1, spotZ: 8.1, treeX: -1.3, treeZ: 9.1 },
+  { spotX: -6.8, spotZ: 4.4, treeX: -7.7, treeZ: 5.0 },
+  { spotX: 9.8, spotZ: 2.9, treeX: 10.8, treeZ: 3.2 },
+  { spotX: 4.2, spotZ: 9.2, treeX: 4.7, treeZ: 10.2 },
+  { spotX: -4.2, spotZ: 9.2, treeX: -4.7, treeZ: 10.2 },
+];
 
 export interface RoomMutationResult {
   ok: boolean;
@@ -70,6 +81,7 @@ export class RoomManager {
   private readonly socketToRoom = new Map<string, string>();
   private readonly socketProfiles = new Map<string, PlayerProfile>();
   private readonly pendingInvites = new Map<string, { fromId: string; fromNickname: string; createdAt: number }>();
+  private readonly lastPeeIndex = new Map<string, number>();
   private pairCounter = 1;
   private privateCounter = 1;
 
@@ -518,6 +530,7 @@ export class RoomManager {
   disconnect(socketId: string): { leftRoomId?: string; broadcasts: RoomEventTarget[] } {
     this.pendingInvites.delete(socketId);
     this.socketProfiles.delete(socketId);
+    this.lastPeeIndex.delete(socketId);
     return this.leaveRoom(socketId);
   }
 
@@ -671,12 +684,29 @@ export class RoomManager {
     }
 
     if (action === 'pee' && room.env === 'campfire') {
+      const prevIdx = this.lastPeeIndex.get(player.id) ?? -1;
+      const candidates = PEE_TREE_SPOTS.map((_, idx) => idx).filter((idx) => idx !== prevIdx);
+      const chosenIdx = candidates[Math.floor(Math.random() * candidates.length)];
+      this.lastPeeIndex.set(player.id, chosenIdx);
+      const spot = PEE_TREE_SPOTS[chosenIdx];
+
       player.action = 'pee';
       player.actionUntil = now + 5200;
       broadcasts.push({
         roomId: room.id,
         event: 'room:action',
-        payload: { playerId: player.id, nickname: player.nickname, action, until: player.actionUntil } satisfies ActionBroadcast,
+        payload: {
+          playerId: player.id,
+          nickname: player.nickname,
+          action,
+          until: player.actionUntil,
+          meta: {
+            spotX: spot.spotX,
+            spotZ: spot.spotZ,
+            treeX: spot.treeX,
+            treeZ: spot.treeZ,
+          },
+        } satisfies ActionBroadcast,
       });
       broadcasts.push({
         roomId: room.id,
@@ -837,6 +867,28 @@ export class RoomManager {
     }
 
     if (action === 'heat_item' && room.env === 'campfire' && player.heldItem) {
+      const menuItem = MENUS.campfire.find((m) => m.id === player.heldItemId);
+      if (!menuItem?.heatable) {
+        broadcasts.push({
+          roomId: room.id,
+          event: 'error:toast',
+          payload: 'Bu ürün ateşte ısıtılmaz, doğrudan tüketebilirsin.',
+          targetSocketId: player.id,
+        });
+        return broadcasts;
+      }
+
+      this.decayCampfire(room, now);
+      if (room.fireLevel <= 0.2) {
+        broadcasts.push({
+          roomId: room.id,
+          event: 'error:toast',
+          payload: '🔥 Ateş sönmüş! Yiyeceği ısıtmak için önce ateşe odun atmalısın.',
+          targetSocketId: player.id,
+        });
+        return broadcasts;
+      }
+
       player.heldHeated = true;
       player.action = 'heat_item';
       player.actionUntil = now + 2600;
@@ -988,8 +1040,9 @@ export class RoomManager {
       return;
     }
     const dtSec = Math.max(0, (now - room.fireUpdatedAt) / 1000);
-    room.fireLevel = Math.max(0.08, room.fireLevel - dtSec * 0.008);
-    room.grillLevel = Math.max(0.12, room.grillLevel - dtSec * 0.006);
+    // ~1 hour (3600s) to decay from 1.0 down to 0.08 (~0.000255/sec)
+    room.fireLevel = Math.max(0.08, room.fireLevel - dtSec * 0.00026);
+    room.grillLevel = Math.max(0.12, room.grillLevel - dtSec * 0.00022);
     room.fireUpdatedAt = now;
   }
 

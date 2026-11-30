@@ -41,7 +41,7 @@
     </div>
 
     <!-- Club DJ Widget (top-left inside Club) -->
-    <div id="club-dj-widget" class="hidden fixed top-16 left-2 z-20 max-w-[min(92vw,360px)] rounded-[10px] px-2 py-1.5 shadow-2xl" style="background: rgba(17, 20, 31, 0.92); border: 1px solid #a21caf;">
+    <div id="club-dj-widget" class="hidden fixed top-14 left-2 z-20 max-w-[calc(100vw-16px)] sm:max-w-[360px] rounded-[10px] px-2 py-1.5 shadow-2xl" style="background: rgba(17, 20, 31, 0.92); border: 1px solid #a21caf;">
       <div class="flex items-center gap-2.5">
         <div id="dj-player-frame" class="w-[112px] h-[63px] shrink-0 rounded overflow-hidden bg-black"></div>
         <div class="min-w-0 flex-1 space-y-1">
@@ -67,7 +67,7 @@
     <div
       id="movie-overlay"
       class="hidden fixed bg-black rounded overflow-hidden"
-      style="z-index: 3; box-shadow: 0 0 40px rgba(255, 255, 255, 0.15);"
+      style="z-index: 22; touch-action: auto; box-shadow: 0 0 40px rgba(255, 255, 255, 0.15);"
     ></div>
 
     <!-- Mobile / Virtual Joystick -->
@@ -84,7 +84,7 @@
 
     <!-- Bottom Chat & Action Bar -->
     <div id="bottom-chat-bar" class="hidden">
-      <div id="chat-feed" class="glass-panel rounded-xl p-2.5 mb-2 max-h-36 overflow-y-auto space-y-1 text-xs"></div>
+      <div id="chat-feed" class="glass-panel rounded-xl p-2 sm:p-2.5 mb-2 max-h-24 sm:max-h-36 overflow-y-auto space-y-1 text-xs"></div>
 
       <div class="flex items-end justify-between gap-2 mb-2">
         <div id="action-buttons" class="flex flex-wrap items-center gap-1.5"></div>
@@ -115,7 +115,7 @@
     <div id="modal-backdrop" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4"></div>
 
     <!-- Lobby Modal -->
-    <div id="lobby-modal" class="fixed inset-0 z-50 bg-[#0d0f14]/80 backdrop-blur-[2px] flex items-center justify-center p-3 overflow-y-auto"></div>
+    <div id="lobby-modal" class="fixed inset-0 z-50 bg-[#0d0f14]/80 backdrop-blur-[2px] flex items-start sm:items-center justify-center p-2.5 sm:p-3 py-4 overflow-y-auto"></div>
 
     <!-- Toast Notification -->
     <div

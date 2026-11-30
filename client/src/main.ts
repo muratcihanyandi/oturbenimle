@@ -207,7 +207,7 @@ socket.on('room:action', (act: ActionBroadcast) => {
   if (act.action === 'order_item' && act.targetId && act.itemLabel) {
     sceneManager.triggerPlayerAction(act.targetId, act.action, undefined, act.meta, act.itemLabel, act.itemId);
     if (act.targetId === currentRoom?.selfId) {
-      roomHud.setHeldItem(act.itemLabel, false);
+      roomHud.setHeldItem(act.itemLabel, false, act.itemId ?? null);
     }
   } else {
     sceneManager.triggerPlayerAction(act.playerId, act.action, act.until, act.meta);
@@ -215,7 +215,7 @@ socket.on('room:action', (act: ActionBroadcast) => {
       if (act.action === 'heat_item' && act.itemLabel) {
         roomHud.setHeldItem(act.itemLabel, true);
       } else if (act.action === 'consume_item') {
-        roomHud.setHeldItem(null, false);
+        roomHud.setHeldItem(null, false, null);
       }
     }
   }
@@ -233,6 +233,7 @@ socket.on('cinema:update', (cinema: CinemaState | null) => {
 
 socket.on('fire:state', (status: CampfireStatus) => {
   sceneManager.setCampfireStatus(status);
+  roomHud.setCampfireFireLevel(status.fireLevel);
 });
 
 socket.on('board:stroke', (stroke: BoardStroke) => {

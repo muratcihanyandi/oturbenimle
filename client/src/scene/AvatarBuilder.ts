@@ -21,6 +21,7 @@ export interface AvatarRig {
   targetZ: number;
   targetRotY: number;
   actionDurationMs: number;
+  peeSpot?: { spotX: number; spotZ: number; treeX: number; treeZ: number };
 }
 
 const SHIRT_COLORS = [0x3b82f6, 0x8b5cf6, 0x10b981, 0xf43f5e, 0xf59e0b, 0x0ea5e9, 0xec4899, 0x22c55e];
@@ -530,31 +531,35 @@ export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number)
 
   if (activeAction === 'pee') {
     const dirLen = Math.hypot(rig.targetX, rig.targetZ) || 1;
-    const awayX = (rig.targetX / dirLen) * 7.2;
-    const awayZ = (rig.targetZ / dirLen) * 7.2;
-    const outAngle = Math.atan2(awayX - rig.targetX, awayZ - rig.targetZ);
-    const backAngle = Math.atan2(rig.targetX - awayX, rig.targetZ - awayZ);
+    const spotX = rig.peeSpot?.spotX ?? (rig.targetX / dirLen) * 7.2;
+    const spotZ = rig.peeSpot?.spotZ ?? (rig.targetZ / dirLen) * 7.2;
+    const treeX = rig.peeSpot?.treeX ?? (rig.targetX / dirLen) * 8.4;
+    const treeZ = rig.peeSpot?.treeZ ?? (rig.targetZ / dirLen) * 8.4;
 
-    let destX = awayX;
-    let destZ = awayZ;
+    const outAngle = Math.atan2(spotX - rig.targetX, spotZ - rig.targetZ);
+    const faceTreeAngle = Math.atan2(treeX - spotX, treeZ - spotZ);
+    const backAngle = Math.atan2(rig.targetX - spotX, rig.targetZ - spotZ);
+
+    let destX = spotX;
+    let destZ = spotZ;
     let destRot = outAngle;
     let walking = false;
 
     if (progress < 0.28) {
       const t = progress / 0.28;
-      destX = rig.targetX + (awayX - rig.targetX) * t;
-      destZ = rig.targetZ + (awayZ - rig.targetZ) * t;
+      destX = rig.targetX + (spotX - rig.targetX) * t;
+      destZ = rig.targetZ + (spotZ - rig.targetZ) * t;
       destRot = outAngle;
       walking = true;
     } else if (progress < 0.72) {
-      destX = awayX;
-      destZ = awayZ;
-      // Face directly outward toward the pine trees (back turned to campfire/camera)
-      destRot = Math.atan2(awayX, awayZ);
+      destX = spotX;
+      destZ = spotZ;
+      // Face the selected tree trunk (back turned toward campfire & camera)
+      destRot = faceTreeAngle;
     } else {
       const t = (progress - 0.72) / 0.28;
-      destX = awayX + (rig.targetX - awayX) * t;
-      destZ = awayZ + (rig.targetZ - awayZ) * t;
+      destX = spotX + (rig.targetX - spotX) * t;
+      destZ = spotZ + (rig.targetZ - spotZ) * t;
       destRot = backAngle;
       walking = true;
     }

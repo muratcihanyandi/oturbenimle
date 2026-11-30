@@ -86,6 +86,7 @@ export interface MenuItem {
   emoji: string;
   name: string;
   canTreat: boolean;
+  heatable?: boolean;
 }
 
 export interface EnvironmentInfo {

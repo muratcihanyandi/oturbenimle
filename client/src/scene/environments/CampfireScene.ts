@@ -685,9 +685,9 @@ export function buildCampfireScene(): CampfireSceneHandle {
     },
     update(elapsed: number, delta: number) {
       const now = Date.now();
-      // Smoothly approach server fire & grill levels, plus slight local decay feel between ticks
-      targetFireLevel = Math.max(0.08, targetFireLevel - delta * 0.006);
-      targetGrillLevel = Math.max(0.12, targetGrillLevel - delta * 0.004);
+      // Smoothly approach server fire & grill levels (~1h gradual decay)
+      targetFireLevel = Math.max(0.08, targetFireLevel - delta * 0.00026);
+      targetGrillLevel = Math.max(0.12, targetGrillLevel - delta * 0.00022);
       currentFireLevel += (targetFireLevel - currentFireLevel) * Math.min(1, delta * 3.5);
       currentGrillLevel += (targetGrillLevel - currentGrillLevel) * Math.min(1, delta * 3.5);
 

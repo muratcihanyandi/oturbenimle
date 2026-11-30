@@ -93,39 +93,59 @@ describe('RoomManager', () => {
     expect(rm.getRecentMessages('campfire-2')).toHaveLength(0);
   });
 
-  it('decays campfire over time and raises fire/grill levels progressively on throw_wood and fan_grill', () => {
+  it('decays campfire over ~1h, enforces stoking before heating, blocks heating tea, and picks distinct pee trees', () => {
     const rm = new RoomManager();
     const joined = rm.joinGroupRoom('s1', { nickname: 'Veli', gender: 'male' }, 'campfire-3');
     expect(joined.snapshot?.campfireStatus?.fireLevel).toBeCloseTo(0.65, 1);
 
-    // Simulate 60 seconds passing without wood
-    const tickEvents = rm.tickCampfires(Date.now() + 60_000);
-    const fireStateEvent = tickEvents.find((e) => e.event === 'fire:state');
-    const decayed = (fireStateEvent?.payload as { fireLevel: number; grillLevel: number }).fireLevel;
-    expect(decayed).toBeLessThan(0.3);
+    // After 60 seconds, fire should still be warm (not burned out quickly)
+    const tick60s = rm.tickCampfires(Date.now() + 60_000);
+    const after60s = (tick60s.find((e) => e.event === 'fire:state')?.payload as { fireLevel: number }).fireLevel;
+    expect(after60s).toBeGreaterThan(0.6);
 
-    // Throw wood twice: level should rise progressively
+    // Simulate ~55 minutes passing without wood -> fire decays to ember state
+    const tick1h = rm.tickCampfires(Date.now() + 3300_000);
+    const decayed = (tick1h.find((e) => e.event === 'fire:state')?.payload as { fireLevel: number }).fireLevel;
+    expect(decayed).toBeLessThanOrEqual(0.2);
+
+    // Heating marshmallow while fire is out must fail until wood is thrown
+    rm.handleAction('s1', 'order_item', { itemId: 'marshmallow' });
+    const blockedHeat = rm.handleAction('s1', 'heat_item');
+    expect(blockedHeat.some((e) => e.event === 'error:toast')).toBe(true);
+    expect(rm.getPlayer('s1')?.heldHeated).toBe(false);
+
+    // Throw wood twice: level rises progressively, then heating succeeds
     const w1 = rm.handleAction('s1', 'throw_wood').find((e) => e.event === 'fire:state')?.payload as { fireLevel: number };
     const w2 = rm.handleAction('s1', 'throw_wood').find((e) => e.event === 'fire:state')?.payload as { fireLevel: number };
     expect(w1.fireLevel).toBeGreaterThan(decayed);
     expect(w2.fireLevel).toBeGreaterThan(w1.fireLevel);
 
-    // Fan grill: grillLevel rises
-    const g1 = rm.handleAction('s1', 'fan_grill').find((e) => e.event === 'fire:state')?.payload as { grillLevel: number };
-    expect(g1.grillLevel).toBeGreaterThan(0.3);
-
-    // Order, heat, and consume menu item
-    const order = rm.handleAction('s1', 'order_item', { itemId: 'marshmallow' });
-    expect(order.some((e) => e.event === 'room:action')).toBe(true);
-    expect(rm.getPlayer('s1')?.heldItemId).toBe('marshmallow');
-
-    const heat = rm.handleAction('s1', 'heat_item');
-    expect(heat.some((e) => e.event === 'room:action')).toBe(true);
+    const heatOk = rm.handleAction('s1', 'heat_item');
+    expect(heatOk.some((e) => e.event === 'room:action')).toBe(true);
     expect(rm.getPlayer('s1')?.heldHeated).toBe(true);
 
     const consume = rm.handleAction('s1', 'consume_item');
     expect(consume.some((e) => e.event === 'room:action')).toBe(true);
     expect(rm.getPlayer('s1')?.heldItem).toBeNull();
+
+    // Tea should NOT be heatable
+    rm.handleAction('s1', 'order_item', { itemId: 'cay' });
+    const teaHeat = rm.handleAction('s1', 'heat_item');
+    expect(teaHeat.some((e) => e.event === 'error:toast')).toBe(true);
+    expect(rm.getPlayer('s1')?.heldHeated).toBe(false);
+
+    // Fan grill: grillLevel rises
+    const g1 = rm.handleAction('s1', 'fan_grill').find((e) => e.event === 'fire:state')?.payload as { grillLevel: number };
+    expect(g1.grillLevel).toBeGreaterThan(0.15);
+
+    // Pee chooses different tree spots on consecutive calls
+    const pee1 = rm.handleAction('s1', 'pee').find((e) => e.event === 'room:action')?.payload as {
+      meta: { treeX: number; treeZ: number };
+    };
+    const pee2 = rm.handleAction('s1', 'pee').find((e) => e.event === 'room:action')?.payload as {
+      meta: { treeX: number; treeZ: number };
+    };
+    expect(pee1.meta.treeX === pee2.meta.treeX && pee1.meta.treeZ === pee2.meta.treeZ).toBe(false);
   });
 });
 

@@ -283,3 +283,32 @@ body {
 .hud-btn.hidden {
   display: none !important;
 }
+
+@media (max-width: 640px) {
+  #top-hud {
+    top: 10px;
+    right: 10px;
+    left: 10px;
+  }
+  .hud-btn {
+    font-size: 11px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  #bottom-chat-bar {
+    bottom: 10px;
+    width: calc(100vw - 16px);
+  }
+  .action-pill {
+    font-size: 11px;
+    padding: 5px 8px;
+  }
+  #mobile-joystick-zone {
+    left: 10px;
+    bottom: 205px;
+  }
+  .joystick-ring {
+    width: 72px;
+    height: 72px;
+  }
+}

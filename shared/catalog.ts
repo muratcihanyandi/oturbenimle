@@ -33,10 +33,10 @@ export const ENVIRONMENTS: Record<EnvironmentId, EnvironmentInfo> = {
 
 export const MENUS: Record<EnvironmentId, MenuItem[]> = {
   campfire: [
-    { id: 'marshmallow', emoji: '🍡', name: 'Közde Marshmallow', canTreat: false },
-    { id: 'cay', emoji: '🍵', name: 'Tavşan Kanı Çay', canTreat: false },
-    { id: 'cikolata', emoji: '🍫', name: 'Sıcak Çikolata', canTreat: false },
-    { id: 'misir', emoji: '🌽', name: 'Közlenmiş Mısır', canTreat: false },
+    { id: 'marshmallow', emoji: '🍡', name: 'Közde Marshmallow', canTreat: false, heatable: true },
+    { id: 'cay', emoji: '🍵', name: 'Tavşan Kanı Çay', canTreat: false, heatable: false },
+    { id: 'cikolata', emoji: '🍫', name: 'Sıcak Çikolata', canTreat: false, heatable: false },
+    { id: 'misir', emoji: '🌽', name: 'Közlenmiş Mısır', canTreat: false, heatable: true },
   ],
   cafe: [
     { id: 'latte', emoji: '☕', name: 'Sıcak Latte', canTreat: true },

@@ -76,7 +76,17 @@ export class SceneManager {
     dom.addEventListener('pointermove', this.onCanvasPointerMove);
 
     window.addEventListener('resize', this.handleResize);
+    this.updateCameraForViewport();
     this.rafId = requestAnimationFrame(this.animate);
+  }
+
+  private updateCameraForViewport(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight || 1;
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    this.camera.fov = aspect < 0.85 ? 64 : 54;
+    this.camera.updateProjectionMatrix();
   }
 
   private isHittingCinemaScreen(clientX: number, clientY: number): boolean {
@@ -100,7 +110,8 @@ export class SceneManager {
 
   private onCanvasPointerUp = (e: PointerEvent): void => {
     const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-    if (dist > 6) return;
+    const threshold = e.pointerType === 'touch' ? 24 : 18;
+    if (dist > threshold) return;
     if (this.isHittingCinemaScreen(e.clientX, e.clientY)) {
       this.callbacks.onClickCinema();
     }
@@ -109,8 +120,7 @@ export class SceneManager {
   private handleResize = (): void => {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.updateCameraForViewport();
     this.renderer.setSize(w, h);
     this.labelRenderer.setSize(w, h);
   };
@@ -120,6 +130,8 @@ export class SceneManager {
     this.clearEnvironment();
     this.currentEnv = env;
 
+    const maxCampfireYaw = (75 * Math.PI) / 180;
+
     if (env === 'campfire') {
       this.scene.background = new THREE.Color(0x0b1220);
       this.scene.fog = new THREE.Fog(0x0b1220, 22, 52);
@@ -127,6 +139,8 @@ export class SceneManager {
       this.envRoot = this.campfireHandle.group;
       this.camera.position.set(0, 5.8, 9.5);
       this.controls.target.set(0, 1.1, -0.5);
+      this.controls.minAzimuthAngle = -maxCampfireYaw;
+      this.controls.maxAzimuthAngle = maxCampfireYaw;
     } else if (env === 'cafe') {
       this.scene.background = new THREE.Color(0x2b190e);
       this.scene.fog = new THREE.Fog(0x2b190e, 18, 36);
@@ -134,6 +148,8 @@ export class SceneManager {
       this.envRoot = this.cafeHandle.group;
       this.camera.position.set(0, 4.2, 6.2);
       this.controls.target.set(0, 1.2, -0.8);
+      this.controls.minAzimuthAngle = -Infinity;
+      this.controls.maxAzimuthAngle = Infinity;
     } else if (env === 'beach') {
       this.scene.background = new THREE.Color(0x2b1e4a);
       this.scene.fog = new THREE.Fog(0x4c2a4f, 28, 70);
@@ -141,6 +157,8 @@ export class SceneManager {
       this.envRoot = this.beachHandle.group;
       this.camera.position.set(0, 3.8, 6.8);
       this.controls.target.set(0, 1.2, -2.5);
+      this.controls.minAzimuthAngle = -Infinity;
+      this.controls.maxAzimuthAngle = Infinity;
     } else {
       this.scene.background = new THREE.Color(0x0d081c);
       this.scene.fog = new THREE.Fog(0x0d081c, 20, 44);
@@ -148,6 +166,8 @@ export class SceneManager {
       this.envRoot = this.clubHandle.group;
       this.camera.position.set(0, 5.4, 8.8);
       this.controls.target.set(0, 1.1, -0.8);
+      this.controls.minAzimuthAngle = -Infinity;
+      this.controls.maxAzimuthAngle = Infinity;
     }
 
     if (this.envRoot) {
@@ -302,6 +322,20 @@ export class SceneManager {
         rig.state.action = action;
         rig.state.actionUntil = until;
         rig.actionDurationMs = Math.max(500, until - Date.now());
+        if (
+          action === 'pee' &&
+          typeof meta?.spotX === 'number' &&
+          typeof meta?.spotZ === 'number' &&
+          typeof meta?.treeX === 'number' &&
+          typeof meta?.treeZ === 'number'
+        ) {
+          rig.peeSpot = {
+            spotX: meta.spotX,
+            spotZ: meta.spotZ,
+            treeX: meta.treeX,
+            treeZ: meta.treeZ,
+          };
+        }
       }
       if (action === 'pee') {
         showSpeechBubble(rig, 'Bi dakka geliyorum 🌲', 4500);
