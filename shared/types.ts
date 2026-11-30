@@ -74,6 +74,9 @@ export interface CinemaState {
   title: string;
   startedBy: string;
   startedAt: number;
+  isPlaying: boolean;
+  positionSec: number;
+  updatedAt: number;
 }
 
 export interface CampfireStatus {

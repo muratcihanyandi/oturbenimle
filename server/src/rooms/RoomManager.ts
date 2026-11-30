@@ -57,13 +57,13 @@ export interface RoomEventTarget {
 }
 
 const PEE_TREE_SPOTS: Array<{ spotX: number; spotZ: number; treeX: number; treeZ: number }> = [
-  { spotX: 10.7, spotZ: 0.0, treeX: 11.8, treeZ: 0.0 },
-  { spotX: 7.0, spotZ: 8.1, treeX: 7.7, treeZ: 8.9 },
-  { spotX: -1.5, spotZ: 10.6, treeX: -1.7, treeZ: 11.7 },
-  { spotX: -9.0, spotZ: 5.8, treeX: -9.9, treeZ: 6.4 },
-  { spotX: -10.2, spotZ: -3.0, treeX: -11.3, treeZ: -3.3 },
-  { spotX: 12.3, spotZ: 3.6, treeX: 13.4, treeZ: 3.9 },
-  { spotX: 5.3, spotZ: 11.6, treeX: 5.8, treeZ: 12.7 },
+  { spotX: 8.2, spotZ: 0.0, treeX: 9.2, treeZ: 0.0 },
+  { spotX: 5.3, spotZ: 6.1, treeX: 6.0, treeZ: 6.9 },
+  { spotX: -1.1, spotZ: 8.1, treeX: -1.3, treeZ: 9.1 },
+  { spotX: -6.8, spotZ: 4.4, treeX: -7.7, treeZ: 5.0 },
+  { spotX: 9.8, spotZ: 2.9, treeX: 10.8, treeZ: 3.2 },
+  { spotX: 4.2, spotZ: 9.2, treeX: 4.7, treeZ: 10.2 },
+  { spotX: -4.2, spotZ: 9.2, treeX: -4.7, treeZ: 10.2 },
 ];
 
 export interface RoomMutationResult {
@@ -94,6 +94,9 @@ export class RoomManager {
               title: DEFAULT_CLUB_PLAYLIST[0].title,
               startedBy: 'Kulüp DJ',
               startedAt: Date.now(),
+              isPlaying: true,
+              positionSec: 0,
+              updatedAt: Date.now(),
             }
           : null;
       this.rooms.set(def.id, {
@@ -924,11 +927,15 @@ export class RoomManager {
     if (!player) return [];
     if (room.env !== 'campfire' && room.env !== 'club') return [];
 
+    const now = Date.now();
     const cinema: CinemaState = {
       videoId,
       title: (title || `YouTube (${videoId})`).slice(0, 80),
       startedBy: player.nickname,
-      startedAt: Date.now(),
+      startedAt: now,
+      isPlaying: true,
+      positionSec: 0,
+      updatedAt: now,
     };
     room.cinema = cinema;
 
@@ -940,6 +947,32 @@ export class RoomManager {
       { roomId: room.id, event: 'cinema:update', payload: cinema },
       { roomId: room.id, event: 'room:system', payload: this.makeSystemEvent(label, 'action') },
     ];
+  }
+
+  syncCinemaPlayback(
+    socketId: string,
+    isPlaying: boolean,
+    positionSec: number
+  ): { roomId: string; cinema: CinemaState } | null {
+    const room = this.getPlayerRoom(socketId);
+    if (!room || !room.cinema) return null;
+    if (room.env !== 'campfire' && room.env !== 'club') return null;
+
+    const now = Date.now();
+    const safePos = Number.isFinite(positionSec) ? Math.max(0, Math.min(86400, positionSec)) : 0;
+    const expectedPos = room.cinema.isPlaying
+      ? room.cinema.positionSec + Math.max(0, (now - room.cinema.updatedAt) / 1000)
+      : room.cinema.positionSec;
+
+    // Ignore redundant echo updates within 1.2s when play state didn't change
+    if (room.cinema.isPlaying === isPlaying && Math.abs(safePos - expectedPos) < 1.2) {
+      return null;
+    }
+
+    room.cinema.isPlaying = Boolean(isPlaying);
+    room.cinema.positionSec = safePos;
+    room.cinema.updatedAt = now;
+    return { roomId: room.id, cinema: { ...room.cinema } };
   }
 
   clearCinema(socketId: string): RoomEventTarget[] {

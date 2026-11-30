@@ -205,11 +205,22 @@ describe('Socket.IO & HTTP Integration', () => {
     const act = await receivedAction;
     expect(act.action).toBe('throw_wood');
 
-    const cinemaSet = new Promise<{ videoId: string; startedBy: string } | null>((resolve) => c2.once('cinema:update', resolve));
+    const cinemaSet = new Promise<{ videoId: string; startedBy: string; isPlaying: boolean } | null>((resolve) =>
+      c2.once('cinema:update', resolve)
+    );
     c1.emit('cinema:set', { url: 'https://www.youtube.com/watch?v=a58xaPrYhcQ' });
     const cinemaState = await cinemaSet;
     expect(cinemaState?.videoId).toBe('a58xaPrYhcQ');
     expect(cinemaState?.startedBy).toBe('Ayse');
+    expect(cinemaState?.isPlaying).toBe(true);
+
+    const cinemaPaused = new Promise<{ isPlaying: boolean; positionSec: number }>((resolve) =>
+      c2.once('cinema:sync', resolve)
+    );
+    c1.emit('cinema:sync', { isPlaying: false, positionSec: 42.5 });
+    const syncState = await cinemaPaused;
+    expect(syncState.isPlaying).toBe(false);
+    expect(syncState.positionSec).toBeCloseTo(42.5, 1);
 
     const cinemaCleared = new Promise<unknown>((resolve) => c2.once('cinema:update', resolve));
     c1.emit('cinema:clear');

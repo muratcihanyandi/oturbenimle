@@ -278,6 +278,18 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
       emitBroadcasts(broadcasts);
     });
 
+    socket.on('cinema:sync', (payload: { isPlaying?: boolean; positionSec?: number }) => {
+      if (!moderation.checkRateLimit(socket.id, 'action', 15, 5000)) return;
+      const res = roomManager.syncCinemaPlayback(
+        socket.id,
+        Boolean(payload?.isPlaying),
+        Number(payload?.positionSec)
+      );
+      if (res) {
+        socket.to(res.roomId).emit('cinema:sync', res.cinema);
+      }
+    });
+
     socket.on('board:stroke', (stroke: BoardStroke) => {
       const broadcast = roomManager.addBoardStroke(socket.id, stroke);
       if (broadcast) {

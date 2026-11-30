@@ -109,6 +109,7 @@ const roomHud = new RoomHud({
     socket.emit('cinema:set', { url, title });
   },
   onClearCinema: () => socket.emit('cinema:clear'),
+  onSyncCinema: (isPlaying, positionSec) => socket.emit('cinema:sync', { isPlaying, positionSec }),
   onBoardStroke: (stroke) => {
     boardStrokesCache.push(stroke);
     sceneManager.applyBoardStroke(stroke);
@@ -229,6 +230,13 @@ socket.on('cinema:update', (cinema: CinemaState | null) => {
   pendingCinemaStart = false;
   sceneManager.updateCinema(cinema);
   roomHud.updateCinema(cinema, initiatedBySelf);
+});
+
+socket.on('cinema:sync', (cinema: CinemaState) => {
+  if (currentRoom) {
+    currentRoom.cinema = cinema;
+  }
+  roomHud.syncCinema(cinema);
 });
 
 socket.on('fire:state', (status: CampfireStatus) => {

@@ -11,6 +11,7 @@ import type {
 } from '@shared/types';
 
 import type { ScreenBounds } from '../scene/environments/CampfireScene';
+import { YouTubeSyncPlayer } from './YouTubeSyncPlayer';
 
 export interface RoomHudCallbacks {
   onNextMatch: () => void;
@@ -22,6 +23,7 @@ export interface RoomHudCallbacks {
   onSubmitReport: (targetId: string, reason: string) => void;
   onSetCinema: (url: string, title?: string) => void;
   onClearCinema: () => void;
+  onSyncCinema: (isPlaying: boolean, positionSec: number) => void;
   onBoardStroke: (stroke: BoardStroke) => void;
   onBoardClear: () => void;
   onAcceptInvite: (fromId: string) => void;
@@ -61,6 +63,8 @@ export class RoomHud {
   private cinemaUserGesture = false;
   private lastScreenBounds: ScreenBounds | null = null;
   private lastAppliedRect = '';
+  private readonly cinemaPlayer = new YouTubeSyncPlayer();
+  private readonly djPlayer = new YouTubeSyncPlayer();
 
   constructor(private readonly callbacks: RoomHudCallbacks) {
     document.getElementById('btn-next-match')!.addEventListener('click', () => this.callbacks.onNextMatch());
@@ -76,9 +80,7 @@ export class RoomHud {
     this.btnDjMute.addEventListener('click', () => {
       this.djMuted = !this.djMuted;
       this.btnDjMute.textContent = this.djMuted ? '🔇' : '🔊';
-      if (this.currentDjVideoId) {
-        this.mountYouTubeIframe(this.djPlayerFrame, this.currentDjVideoId, this.djMuted);
-      }
+      this.djPlayer.setMuted(this.djMuted);
     });
 
     this.chatForm.addEventListener('submit', (e) => {
@@ -119,6 +121,8 @@ export class RoomHud {
     this.renderActionButtons(snapshot.env);
 
     // Cinema & DJ widgets
+    this.cinemaPlayer.destroy();
+    this.djPlayer.destroy();
     this.activeCinema = null;
     this.cinemaJoined = false;
     this.lastAppliedRect = '';
@@ -142,6 +146,8 @@ export class RoomHud {
   }
 
   hide(): void {
+    this.cinemaPlayer.destroy();
+    this.djPlayer.destroy();
     this.topHud.classList.add('hidden');
     this.bottomBar.classList.add('hidden');
     this.clubDjWidget.classList.add('hidden');
@@ -278,27 +284,45 @@ export class RoomHud {
       if (!cinema) return;
       this.djTrackTitle.textContent = `▶ ${cinema.title}`;
       this.currentDjVideoId = cinema.videoId;
-      this.mountYouTubeIframe(this.djPlayerFrame, cinema.videoId, this.djMuted, cinema.startedAt);
+      void this.djPlayer.mount(this.djPlayerFrame, cinema, this.djMuted, false, (isPlaying, posSec) => {
+        this.callbacks.onSyncCinema(isPlaying, posSec);
+      });
       return;
     }
 
     if (this.currentSnapshot.env === 'campfire') {
       this.activeCinema = cinema;
       this.cinemaJoined = Boolean(cinema && autoPlayCinema);
-      this.renderCampfireCinemaOverlay();
+      this.renderCampfireCinemaOverlay(autoPlayCinema);
       this.setCinemaScreenBounds(this.lastScreenBounds);
+    }
+  }
+
+  syncCinema(cinema: CinemaState): void {
+    if (!this.currentSnapshot) return;
+    if (this.currentSnapshot.env === 'club') {
+      this.djPlayer.applyRemoteSync(cinema);
+      return;
+    }
+    if (this.currentSnapshot.env === 'campfire') {
+      this.activeCinema = cinema;
+      if (this.cinemaJoined) {
+        this.cinemaPlayer.applyRemoteSync(cinema);
+      }
     }
   }
 
   private renderCampfireCinemaOverlay(userGesture = false): void {
     this.cinemaUserGesture = userGesture;
     if (!this.activeCinema) {
+      this.cinemaPlayer.destroy();
       this.movieOverlay.innerHTML = '';
       this.movieOverlay.classList.add('hidden');
       return;
     }
 
     if (!this.cinemaJoined) {
+      this.cinemaPlayer.destroy();
       this.movieOverlay.innerHTML = `
         <button
           type="button"
@@ -323,11 +347,13 @@ export class RoomHud {
         type="button"
         id="btn-close-cinema-all"
         title="Videoyu herkes için kapat"
-        style="position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 999px; border: 0; background: rgba(0, 0, 0, 0.72); color: #ffffff; cursor: pointer; font-size: 13px; line-height: 26px; text-align: center;"
+        style="position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 999px; border: 0; background: rgba(0, 0, 0, 0.72); color: #ffffff; cursor: pointer; font-size: 13px; line-height: 26px; text-align: center; z-index: 5;"
       >✕</button>
     `;
     const host = this.movieOverlay.querySelector('#movie-iframe-host') as HTMLElement;
-    this.mountYouTubeIframe(host, this.activeCinema.videoId, false, this.activeCinema.startedAt, Boolean(this.cinemaUserGesture));
+    void this.cinemaPlayer.mount(host, this.activeCinema, false, Boolean(this.cinemaUserGesture), (isPlaying, posSec) => {
+      this.callbacks.onSyncCinema(isPlaying, posSec);
+    });
     this.cinemaUserGesture = false;
     this.movieOverlay.querySelector('#btn-close-cinema-all')?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -711,24 +737,6 @@ export class RoomHud {
   private closeModal(): void {
     this.modalBackdrop.classList.add('hidden');
     this.modalBackdrop.innerHTML = '';
-  }
-
-  private mountYouTubeIframe(
-    container: HTMLElement,
-    videoId: string,
-    muted: boolean,
-    startedAt?: number,
-    userGesture = false
-  ): void {
-    const isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
-    // Mobile browsers block unmuted autoplay inside iframes unless triggered synchronously from a click
-    const shouldMute = muted || (isMobile && !userGesture);
-    const muteParam = shouldMute ? '1' : '0';
-    const startSec = startedAt ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0;
-    const startParam = startSec > 2 ? `&start=${startSec}` : '';
-    container.innerHTML = `<iframe class="w-full h-full border-0" title="YouTube video player" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(
-      videoId
-    )}?autoplay=1&mute=${muteParam}&controls=1&playsinline=1&rel=0${startParam}" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`;
   }
 
   private scrollFeed(): void {

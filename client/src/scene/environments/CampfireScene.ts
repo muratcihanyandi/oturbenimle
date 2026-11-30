@@ -518,7 +518,7 @@ export function buildCampfireScene(): CampfireSceneHandle {
   const pineTrees: THREE.Group[] = [];
   for (let i = 0; i < 22; i++) {
     const a = (i / 22) * Math.PI * 2;
-    const r = 11.8 + (i % 3) * 2.2;
+    const r = 9.2 + (i % 3) * 2.1;
     const pine = createPineTree(0.95 + (i % 4) * 0.22);
     pine.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     group.add(pine);
