@@ -7,5 +7,7 @@
 .env
 *.log
 README.md
+.github
+scripts
 server/test
 vitest.config.ts

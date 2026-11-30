@@ -1,9 +1,7 @@
 services:
   oturbenimle:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: runtime
+    # Image is built and published by CI / the build script, then pulled here.
+    image: ${OTURBENIMLE_IMAGE:-ghcr.io/muratcihanyandi/oturbenimle:latest}
     container_name: oturbenimle
     restart: unless-stopped
     ports:
