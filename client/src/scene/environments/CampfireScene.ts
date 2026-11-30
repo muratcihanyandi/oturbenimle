@@ -16,7 +16,7 @@ export interface CampfireSceneHandle {
   setStatus: (status: CampfireStatus) => void;
   triggerThrowWood: () => void;
   triggerFanGrill: () => void;
-  update: (elapsed: number, delta: number) => void;
+  update: (elapsed: number, delta: number, cameraPos?: THREE.Vector3) => void;
   updateCinemaLabel: (cinema: CinemaState | null) => void;
   dispose: () => void;
 }
@@ -515,12 +515,14 @@ export function buildCampfireScene(): CampfireSceneHandle {
     group.add(t);
   });
 
+  const pineTrees: THREE.Group[] = [];
   for (let i = 0; i < 22; i++) {
     const a = (i / 22) * Math.PI * 2;
-    const r = 9.2 + (i % 3) * 2.1;
+    const r = 11.8 + (i % 3) * 2.2;
     const pine = createPineTree(0.95 + (i % 4) * 0.22);
     pine.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     group.add(pine);
+    pineTrees.push(pine);
   }
 
   // Wandering cute voxel cat (facing +Z)
@@ -683,7 +685,15 @@ export function buildCampfireScene(): CampfireSceneHandle {
       drawScreenCanvas(sctx, screenCanvas.width, screenCanvas.height, cinema);
       screenTex.needsUpdate = true;
     },
-    update(elapsed: number, delta: number) {
+    update(elapsed: number, delta: number, cameraPos?: THREE.Vector3) {
+      if (cameraPos) {
+        for (const tree of pineTrees) {
+          const dx = tree.position.x - cameraPos.x;
+          const dz = tree.position.z - cameraPos.z;
+          // Hide any tree that gets close to the orbiting camera so it never blocks the view
+          tree.visible = dx * dx + dz * dz > 4.2 * 4.2;
+        }
+      }
       const now = Date.now();
       // Smoothly approach server fire & grill levels (~1h gradual decay)
       targetFireLevel = Math.max(0.08, targetFireLevel - delta * 0.00026);

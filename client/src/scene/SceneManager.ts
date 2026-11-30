@@ -380,7 +380,7 @@ export class SceneManager {
     const delta = Math.min(0.1, this.clock.getDelta());
     const elapsed = this.clock.elapsedTime;
 
-    this.campfireHandle?.update(elapsed, delta);
+    this.campfireHandle?.update(elapsed, delta, this.camera.position);
     this.cafeHandle?.update(elapsed);
     this.beachHandle?.update(elapsed);
     this.clubHandle?.update(elapsed);

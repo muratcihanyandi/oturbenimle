@@ -57,13 +57,13 @@ export interface RoomEventTarget {
 }
 
 const PEE_TREE_SPOTS: Array<{ spotX: number; spotZ: number; treeX: number; treeZ: number }> = [
-  { spotX: 8.2, spotZ: 0.0, treeX: 9.2, treeZ: 0.0 },
-  { spotX: 5.3, spotZ: 6.1, treeX: 6.0, treeZ: 6.9 },
-  { spotX: -1.1, spotZ: 8.1, treeX: -1.3, treeZ: 9.1 },
-  { spotX: -6.8, spotZ: 4.4, treeX: -7.7, treeZ: 5.0 },
-  { spotX: 9.8, spotZ: 2.9, treeX: 10.8, treeZ: 3.2 },
-  { spotX: 4.2, spotZ: 9.2, treeX: 4.7, treeZ: 10.2 },
-  { spotX: -4.2, spotZ: 9.2, treeX: -4.7, treeZ: 10.2 },
+  { spotX: 10.7, spotZ: 0.0, treeX: 11.8, treeZ: 0.0 },
+  { spotX: 7.0, spotZ: 8.1, treeX: 7.7, treeZ: 8.9 },
+  { spotX: -1.5, spotZ: 10.6, treeX: -1.7, treeZ: 11.7 },
+  { spotX: -9.0, spotZ: 5.8, treeX: -9.9, treeZ: 6.4 },
+  { spotX: -10.2, spotZ: -3.0, treeX: -11.3, treeZ: -3.3 },
+  { spotX: 12.3, spotZ: 3.6, treeX: 13.4, treeZ: 3.9 },
+  { spotX: 5.3, spotZ: 11.6, treeX: 5.8, treeZ: 12.7 },
 ];
 
 export interface RoomMutationResult {

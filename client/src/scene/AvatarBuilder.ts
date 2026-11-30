@@ -24,9 +24,12 @@ export interface AvatarRig {
   peeSpot?: { spotX: number; spotZ: number; treeX: number; treeZ: number };
 }
 
-const SHIRT_COLORS = [0x3b82f6, 0x8b5cf6, 0x10b981, 0xf43f5e, 0xf59e0b, 0x0ea5e9, 0xec4899, 0x22c55e];
-const HAIR_COLORS = [0x4a2c18, 0x18181b, 0x92400e, 0xd97706, 0x57534e];
-const SKIN_TONES = [0xfad0b0, 0xf5c29b, 0xecc09d];
+const FEMALE_OUTFITS = [0xec4899, 0xa855f7, 0xf43f5e, 0x10b981, 0xf59e0b, 0x06b6d4, 0x6366f1];
+const MALE_OUTFITS = [0x2563eb, 0x059669, 0xd97706, 0x475569, 0xdc2626, 0x0284c7, 0x16a34a];
+const PANTS_COLORS = [0x1e3a8a, 0x1e293b, 0x3f3f46, 0x57534e, 0x172554];
+const HAIR_COLORS = [0x3b2314, 0x18181b, 0x78350f, 0xd97706, 0x57534e, 0x991b1b];
+const SKIN_TONES = [0xfde0c8, 0xf5c29b, 0xe8b48a, 0xd69a6c];
+const EYE_COLORS = ['#0f172a', '#1e3a8a', '#14532d', '#451a03'];
 
 function hashString(str: string): number {
   let h = 2166136261;
@@ -37,7 +40,14 @@ function hashString(str: string): number {
   return Math.abs(h);
 }
 
-function createPixelFaceTexture(skinHex: number, hairHex: number, hasGlasses: boolean, gender: Gender): THREE.CanvasTexture {
+function createPixelFaceTexture(
+  skinHex: number,
+  hairHex: number,
+  eyeColor: string,
+  hasGlasses: boolean,
+  facialHair: number,
+  gender: Gender
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 32;
   canvas.height = 32;
@@ -51,28 +61,42 @@ function createPixelFaceTexture(skinHex: number, hairHex: number, hasGlasses: bo
 
   // Hair fringe at top & side locks
   ctx.fillStyle = hair;
-  ctx.fillRect(0, 0, 32, 6);
+  ctx.fillRect(0, 0, 32, gender === 'female' ? 7 : 6);
   if (gender === 'female') {
-    ctx.fillRect(0, 6, 3, 20);
-    ctx.fillRect(29, 6, 3, 20);
+    ctx.fillRect(0, 7, 3, 22);
+    ctx.fillRect(29, 7, 3, 22);
   } else {
-    ctx.fillRect(0, 6, 2, 8);
-    ctx.fillRect(30, 6, 2, 8);
+    ctx.fillRect(0, 6, 2, 9);
+    ctx.fillRect(30, 6, 2, 9);
   }
 
-  // Eyebrows
+  // Eyebrows (thinner arched for female, thicker straight for male)
   ctx.fillStyle = hair;
-  ctx.fillRect(7, 11, 5, 2);
-  ctx.fillRect(20, 11, 5, 2);
+  if (gender === 'female') {
+    ctx.fillRect(7, 11, 5, 1);
+    ctx.fillRect(20, 11, 5, 1);
+  } else {
+    ctx.fillRect(7, 11, 6, 2);
+    ctx.fillRect(19, 11, 6, 2);
+  }
 
-  // Clean eyes: white sclera + dark navy pupil
+  // Clean eyes: white sclera + colored pupil
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(7, 14, 5, 4);
   ctx.fillRect(20, 14, 5, 4);
 
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = eyeColor;
   ctx.fillRect(9, 14, 3, 4);
   ctx.fillRect(20, 14, 3, 4);
+
+  // Female eyelashes
+  if (gender === 'female') {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(6, 14, 1, 2);
+    ctx.fillRect(25, 14, 1, 2);
+    ctx.fillRect(7, 13, 5, 1);
+    ctx.fillRect(20, 13, 5, 1);
+  }
 
   // Eye catchlights
   ctx.fillStyle = '#f8fafc';
@@ -92,10 +116,30 @@ function createPixelFaceTexture(skinHex: number, hairHex: number, hasGlasses: bo
     ctx.fillRect(13, 15, 6, 1);
   }
 
-  // Rosy cheeks + gentle mouth
-  ctx.fillStyle = '#fda4af';
-  ctx.fillRect(5, 20, 3, 2);
-  ctx.fillRect(24, 20, 3, 2);
+  // Male beard / mustache variants
+  if (gender === 'male') {
+    if (facialHair === 1) {
+      // Mustache
+      ctx.fillStyle = hair;
+      ctx.fillRect(11, 21, 10, 2);
+    } else if (facialHair === 2) {
+      // Full beard
+      ctx.fillStyle = hair;
+      ctx.fillRect(5, 22, 22, 10);
+      ctx.fillStyle = skin;
+      ctx.fillRect(12, 24, 8, 3);
+    } else if (facialHair === 3) {
+      // Goatee
+      ctx.fillStyle = hair;
+      ctx.fillRect(11, 22, 10, 2);
+      ctx.fillRect(12, 26, 8, 6);
+    }
+  }
+
+  // Rosy cheeks + lips
+  ctx.fillStyle = gender === 'female' ? '#fb7185' : '#fda4af';
+  ctx.fillRect(5, 19, 3, 2);
+  ctx.fillRect(24, 19, 3, 2);
 
   ctx.fillStyle = gender === 'female' ? '#e11d48' : '#7c2d12';
   ctx.fillRect(13, 24, 6, 2);
@@ -295,7 +339,6 @@ export function rebuildHeldItemProp(rig: AvatarRig): void {
     return;
   }
 
-  // Drinks: limonata, mojito, kokteyl, enerji
   const drinkColor =
     itemId === 'limonata'
       ? 0xfacc15
@@ -323,12 +366,25 @@ export function buildAvatarRig(
   isSelf: boolean,
   onClickNameplate?: (player: PlayerState) => void
 ): AvatarRig {
-  const seed = hashString(state.nickname + state.gender);
-  const shirtHex = SHIRT_COLORS[seed % SHIRT_COLORS.length];
-  const hairHex = HAIR_COLORS[(seed >> 3) % HAIR_COLORS.length];
+  // Include state.id so even two "Misafir" players have distinct varied appearances
+  const seed = hashString(`${state.id}:${state.nickname}:${state.gender}`);
+  const hairHex = HAIR_COLORS[(seed >> 2) % HAIR_COLORS.length];
   const skinHex = SKIN_TONES[(seed >> 5) % SKIN_TONES.length];
-  const hasGlasses = (seed % 3) === 0;
-  const hasCap = state.gender === 'male' && (seed % 4) === 1;
+  const eyeColor = EYE_COLORS[(seed >> 7) % EYE_COLORS.length];
+  const pantsHex = PANTS_COLORS[(seed >> 9) % PANTS_COLORS.length];
+  const hasGlasses = (seed % 4) === 0;
+  const styleVariant = (seed >> 11) % 4; // 0..3 outfit/hair style variants
+  const hairVariant = (seed >> 13) % 4;
+  const facialHair = state.gender === 'male' ? (seed >> 15) % 4 : 0; // 0 none, 1 mustache, 2 beard, 3 goatee
+
+  const shirtHex =
+    state.gender === 'female'
+      ? FEMALE_OUTFITS[seed % FEMALE_OUTFITS.length]
+      : MALE_OUTFITS[seed % MALE_OUTFITS.length];
+  const accentHex =
+    state.gender === 'female'
+      ? FEMALE_OUTFITS[(seed + 3) % FEMALE_OUTFITS.length]
+      : MALE_OUTFITS[(seed + 3) % MALE_OUTFITS.length];
 
   const root = new THREE.Group();
   root.position.set(state.x, 0, state.z);
@@ -339,12 +395,13 @@ export function buildAvatarRig(
 
   const skinMat = new THREE.MeshLambertMaterial({ color: skinHex });
   const shirtMat = new THREE.MeshLambertMaterial({ color: shirtHex });
-  const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e3a8a });
+  const accentMat = new THREE.MeshLambertMaterial({ color: accentHex });
+  const pantsMat = new THREE.MeshLambertMaterial({ color: pantsHex });
   const hairMat = new THREE.MeshLambertMaterial({ color: hairHex });
-  const shoeMat = new THREE.MeshLambertMaterial({ color: 0x451a03 });
+  const shoeMat = new THREE.MeshLambertMaterial({ color: state.gender === 'female' ? 0x7c2d12 : 0x27272a });
 
   // Head with pixel-art front face (+Z)
-  const faceTex = createPixelFaceTexture(skinHex, hairHex, hasGlasses, state.gender);
+  const faceTex = createPixelFaceTexture(skinHex, hairHex, eyeColor, hasGlasses, facialHair, state.gender);
   const headMaterials = [
     skinMat,
     skinMat,
@@ -358,44 +415,156 @@ export function buildAvatarRig(
   head.castShadow = true;
   bodyGroup.add(head);
 
+  // Gender-distinctive hair & hat varieties
   if (state.gender === 'female') {
-    const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.72, 0.24), hairMat);
-    backHair.position.set(0, 1.3, -0.2);
-    bodyGroup.add(backHair);
-  } else if (hasCap) {
-    const capTop = new THREE.Mesh(
-      new THREE.BoxGeometry(0.6, 0.16, 0.6),
-      new THREE.MeshLambertMaterial({ color: 0x0284c7 })
-    );
-    capTop.position.set(0, 1.7, 0);
-    bodyGroup.add(capTop);
-    const capBrim = new THREE.Mesh(
-      new THREE.BoxGeometry(0.58, 0.06, 0.28),
-      new THREE.MeshLambertMaterial({ color: 0x0369a1 })
-    );
-    capBrim.position.set(0, 1.63, 0.34);
-    bodyGroup.add(capBrim);
+    if (hairVariant === 0) {
+      // Long flowing hair + headband
+      const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.24), hairMat);
+      backHair.position.set(0, 1.26, -0.2);
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.59, 0.08, 0.58), accentMat);
+      band.position.set(0, 1.62, 0);
+      bodyGroup.add(backHair, band);
+    } else if (hairVariant === 1) {
+      // High ponytail + scrunchie
+      const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.45, 0.18), hairMat);
+      backHair.position.set(0, 1.42, -0.21);
+      const scrunchie = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.14), accentMat);
+      scrunchie.position.set(0, 1.64, -0.32);
+      const ponytail = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.56, 0.18), hairMat);
+      ponytail.position.set(0, 1.4, -0.38);
+      ponytail.rotation.x = 0.22;
+      bodyGroup.add(backHair, scrunchie, ponytail);
+    } else if (hairVariant === 2) {
+      // Top bun + side framing strands
+      const bun = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.28), hairMat);
+      bun.position.set(0, 1.76, -0.06);
+      const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.48, 0.18), hairMat);
+      backHair.position.set(0, 1.4, -0.2);
+      for (const sx of [-0.29, 0.29]) {
+        const strand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.12), hairMat);
+        strand.position.set(sx, 1.32, 0.16);
+        bodyGroup.add(strand);
+      }
+      bodyGroup.add(bun, backHair);
+    } else {
+      // Twin braids / pigtails
+      const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.18), hairMat);
+      backHair.position.set(0, 1.38, -0.2);
+      bodyGroup.add(backHair);
+      for (const sx of [-0.32, 0.32]) {
+        const braid = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.16), hairMat);
+        braid.position.set(sx, 1.24, -0.04);
+        const tie = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.18), accentMat);
+        tie.position.set(sx, 0.96, -0.04);
+        bodyGroup.add(braid, tie);
+      }
+    }
+    // Small earrings
+    const earMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    for (const ex of [-0.3, 0.3]) {
+      const earring = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.05), earMat);
+      earring.position.set(ex, 1.22, 0.06);
+      bodyGroup.add(earring);
+    }
+  } else {
+    if (hairVariant === 0) {
+      // Baseball cap
+      const capTop = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.17, 0.6), accentMat);
+      capTop.position.set(0, 1.7, 0);
+      const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.06, 0.28), accentMat);
+      capBrim.position.set(0, 1.63, 0.34);
+      bodyGroup.add(capTop, capBrim);
+    } else if (hairVariant === 1) {
+      // Knit beanie
+      const beanie = new THREE.Mesh(new THREE.BoxGeometry(0.61, 0.24, 0.61), accentMat);
+      beanie.position.set(0, 1.68, 0);
+      const pom = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.16), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+      pom.position.set(0, 1.84, 0);
+      bodyGroup.add(beanie, pom);
+    } else if (hairVariant === 2) {
+      // Spiky tousled hair
+      for (let i = -1; i <= 1; i++) {
+        const spike = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.48), hairMat);
+        spike.position.set(i * 0.16, 1.71, -0.02);
+        spike.rotation.z = -i * 0.2;
+        bodyGroup.add(spike);
+      }
+    } else {
+      // Side-swept short hair
+      const topHair = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.14, 0.58), hairMat);
+      topHair.position.set(0.03, 1.68, 0);
+      bodyGroup.add(topHair);
+    }
   }
 
-  // Torso
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.62, 0.3), shirtMat);
+  // Torso & Gender-distinctive outfits
+  const torsoWidth = state.gender === 'female' ? 0.48 : 0.58;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(torsoWidth, 0.62, 0.3), shirtMat);
   torso.position.set(0, 0.78, 0);
   torso.castShadow = true;
   bodyGroup.add(torso);
 
+  if (state.gender === 'female') {
+    if (styleVariant === 0 || styleVariant === 1) {
+      // Flared skirt / dress hem
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.26, 0.36), styleVariant === 0 ? shirtMat : accentMat);
+      skirt.position.set(0, 0.42, 0);
+      skirt.castShadow = true;
+      bodyGroup.add(skirt);
+    } else if (styleVariant === 2) {
+      // Cozy scarf + sweater
+      const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.13, 0.36), accentMat);
+      scarf.position.set(0, 1.07, 0.02);
+      bodyGroup.add(scarf);
+    } else {
+      // Overall straps over top
+      for (const sx of [-0.14, 0.14]) {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.58, 0.32), accentMat);
+        strap.position.set(sx, 0.78, 0);
+        bodyGroup.add(strap);
+      }
+    }
+  } else {
+    if (styleVariant === 0) {
+      // Open jacket over white tee
+      const innerTee = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.58, 0.32),
+        new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+      );
+      innerTee.position.set(0, 0.78, 0.01);
+      bodyGroup.add(innerTee);
+    } else if (styleVariant === 1) {
+      // Hoodie pocket + neck cord
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.33), accentMat);
+      pocket.position.set(0, 0.6, 0.01);
+      bodyGroup.add(pocket);
+    } else if (styleVariant === 2) {
+      // Collared shirt + tie
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 0.33), accentMat);
+      tie.position.set(0, 0.82, 0.01);
+      bodyGroup.add(tie);
+    } else {
+      // Chest stripe jersey
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.14, 0.32), accentMat);
+      stripe.position.set(0, 0.84, 0);
+      bodyGroup.add(stripe);
+    }
+  }
+
   // Arms
-  const armGeo = new THREE.BoxGeometry(0.18, 0.54, 0.18);
+  const armOffset = state.gender === 'female' ? 0.33 : 0.39;
+  const armGeo = new THREE.BoxGeometry(state.gender === 'female' ? 0.15 : 0.19, 0.54, state.gender === 'female' ? 0.15 : 0.19);
   const leftArm = new THREE.Mesh(armGeo, shirtMat);
-  leftArm.position.set(-0.37, 0.8, 0);
+  leftArm.position.set(-armOffset, 0.8, 0);
   bodyGroup.add(leftArm);
 
   const rightArm = new THREE.Mesh(armGeo, shirtMat);
-  rightArm.position.set(0.37, 0.8, 0);
+  rightArm.position.set(armOffset, 0.8, 0);
   bodyGroup.add(rightArm);
 
   // Held food/drink prop group
   const heldGroup = new THREE.Group();
-  heldGroup.position.set(0.38, 0.58, 0.18);
+  heldGroup.position.set(armOffset, 0.58, 0.18);
   heldGroup.visible = false;
   bodyGroup.add(heldGroup);
 
@@ -404,7 +573,7 @@ export function buildAvatarRig(
     new THREE.BoxGeometry(0.04, 0.32, 0.26),
     new THREE.MeshLambertMaterial({ color: 0xd97706 })
   );
-  fanCard.position.set(0.38, 0.65, 0.34);
+  fanCard.position.set(armOffset, 0.65, 0.34);
   fanCard.visible = false;
   bodyGroup.add(fanCard);
 
@@ -414,27 +583,29 @@ export function buildAvatarRig(
     new THREE.BoxGeometry(0.05, 0.05, 1.6),
     new THREE.MeshLambertMaterial({ color: 0x92400e })
   );
-  rodStick.position.set(0.38, 0.85, 0.9);
+  rodStick.position.set(armOffset, 0.85, 0.9);
   rodStick.rotation.x = -0.35;
   rodGroup.add(rodStick);
   rodGroup.visible = false;
   bodyGroup.add(rodGroup);
 
   // Legs
-  const legGeo = new THREE.BoxGeometry(0.22, 0.48, 0.22);
-  const leftLeg = new THREE.Mesh(legGeo, pantsMat);
-  leftLeg.position.set(-0.14, 0.24, 0);
+  const legGeo = new THREE.BoxGeometry(0.2, 0.48, 0.2);
+  const legMatToUse =
+    state.gender === 'female' && (styleVariant === 0 || styleVariant === 1) ? skinMat : pantsMat;
+  const leftLeg = new THREE.Mesh(legGeo, legMatToUse);
+  leftLeg.position.set(-0.13, 0.24, 0);
   bodyGroup.add(leftLeg);
 
-  const rightLeg = new THREE.Mesh(legGeo, pantsMat);
-  rightLeg.position.set(0.14, 0.24, 0);
+  const rightLeg = new THREE.Mesh(legGeo, legMatToUse);
+  rightLeg.position.set(0.13, 0.24, 0);
   bodyGroup.add(rightLeg);
 
-  const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.28), shoeMat);
+  const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.26), shoeMat);
   leftShoe.position.set(0, -0.22, 0.03);
   leftLeg.add(leftShoe);
 
-  const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.28), shoeMat);
+  const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.26), shoeMat);
   rightShoe.position.set(0, -0.22, 0.03);
   rightLeg.add(rightShoe);
 
@@ -459,7 +630,7 @@ export function buildAvatarRig(
   labelWrap.appendChild(nameEl);
 
   const labelObj = new CSS2DObject(labelWrap);
-  labelObj.position.set(0, 2.02, 0);
+  labelObj.position.set(0, 2.04, 0);
   bodyGroup.add(labelObj);
 
   const rig: AvatarRig = {
@@ -510,6 +681,8 @@ export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number)
   const activeAction = rig.state.actionUntil > now ? rig.state.action : null;
   const lerpAlpha = Math.min(1, delta * 10);
 
+  const armX = rig.state.gender === 'female' ? 0.33 : 0.39;
+
   // Reset base transforms
   rig.bodyGroup.position.y = 0;
   rig.leftLeg.rotation.x = 0;
@@ -518,7 +691,7 @@ export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number)
   rig.rightArm.rotation.x = 0;
   rig.leftArm.rotation.z = 0;
   rig.rightArm.rotation.z = 0;
-  rig.heldGroup.position.set(0.38, 0.58, 0.18);
+  rig.heldGroup.position.set(armX, 0.58, 0.18);
   rig.heldGroup.rotation.set(0, 0, 0);
   rig.fanCard.visible = false;
   rig.rodGroup.visible = activeAction === 'fish';
@@ -531,10 +704,10 @@ export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number)
 
   if (activeAction === 'pee') {
     const dirLen = Math.hypot(rig.targetX, rig.targetZ) || 1;
-    const spotX = rig.peeSpot?.spotX ?? (rig.targetX / dirLen) * 7.2;
-    const spotZ = rig.peeSpot?.spotZ ?? (rig.targetZ / dirLen) * 7.2;
-    const treeX = rig.peeSpot?.treeX ?? (rig.targetX / dirLen) * 8.4;
-    const treeZ = rig.peeSpot?.treeZ ?? (rig.targetZ / dirLen) * 8.4;
+    const spotX = rig.peeSpot?.spotX ?? (rig.targetX / dirLen) * 9.5;
+    const spotZ = rig.peeSpot?.spotZ ?? (rig.targetZ / dirLen) * 9.5;
+    const treeX = rig.peeSpot?.treeX ?? (rig.targetX / dirLen) * 11.2;
+    const treeZ = rig.peeSpot?.treeZ ?? (rig.targetZ / dirLen) * 11.2;
 
     const outAngle = Math.atan2(spotX - rig.targetX, spotZ - rig.targetZ);
     const faceTreeAngle = Math.atan2(treeX - spotX, treeZ - spotZ);
@@ -554,7 +727,6 @@ export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number)
     } else if (progress < 0.72) {
       destX = spotX;
       destZ = spotZ;
-      // Face the selected tree trunk (back turned toward campfire & camera)
       destRot = faceTreeAngle;
     } else {
       const t = (progress - 0.72) / 0.28;
@@ -581,7 +753,6 @@ export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number)
   }
 
   if (activeAction === 'fan_grill') {
-    // Mangal stands at (-4.6, 1.5); stand on its right side (-3.65, 1.5) facing -X (-Math.PI/2)
     const grillX = -3.65;
     const grillZ = 1.5;
     const toGrillRot = Math.atan2(grillX - rig.targetX, grillZ - rig.targetZ);
@@ -629,7 +800,6 @@ export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number)
   }
 
   if (activeAction === 'jump_fire') {
-    // Run in from seat to near-fire edge, leap over the fire to opposite side, then run back to seat
     const edgeX = rig.targetX * 0.45;
     const edgeZ = rig.targetZ * 0.45;
     const oppX = -rig.targetX * 0.58;
@@ -660,7 +830,6 @@ export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number)
       rig.leftLeg.rotation.x = -0.5;
       rig.rightLeg.rotation.x = 0.45;
     } else {
-      // Loop back around the fire side to seat
       const t = (progress - 0.58) / 0.42;
       if (t < 0.5) {
         const u = t / 0.5;
@@ -709,11 +878,11 @@ export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number)
 
     if (activeAction === 'heat_item') {
       rig.rightArm.rotation.x = -1.25;
-      rig.heldGroup.position.set(0.38, 0.85, 0.56);
+      rig.heldGroup.position.set(armX, 0.85, 0.56);
       rig.heldGroup.rotation.x = -0.35;
     } else if (activeAction === 'consume_item') {
       rig.rightArm.rotation.x = -1.6 + Math.sin(elapsed * 12) * 0.25;
-      rig.heldGroup.position.set(0.24, 1.15, 0.32);
+      rig.heldGroup.position.set(armX * 0.65, 1.15, 0.32);
     } else if (activeAction === 'throw_wood' || activeAction === 'simit') {
       rig.rightArm.rotation.x = -1.1 + Math.sin(elapsed * 14) * 0.5;
     } else {
