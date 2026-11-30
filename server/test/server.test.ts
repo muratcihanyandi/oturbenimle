@@ -150,6 +150,16 @@ describe('Socket.IO & HTTP Integration', () => {
     const act = await receivedAction;
     expect(act.action).toBe('throw_wood');
 
+    const cinemaSet = new Promise<{ videoId: string; startedBy: string } | null>((resolve) => c2.once('cinema:update', resolve));
+    c1.emit('cinema:set', { url: 'https://www.youtube.com/watch?v=a58xaPrYhcQ' });
+    const cinemaState = await cinemaSet;
+    expect(cinemaState?.videoId).toBe('a58xaPrYhcQ');
+    expect(cinemaState?.startedBy).toBe('Ayse');
+
+    const cinemaCleared = new Promise<unknown>((resolve) => c2.once('cinema:update', resolve));
+    c1.emit('cinema:clear');
+    expect(await cinemaCleared).toBeNull();
+
     c1.emit('report:submit', { targetId: snap2.selfId, reason: 'Test bildirimi' });
     await new Promise((r) => setTimeout(r, 150));
 

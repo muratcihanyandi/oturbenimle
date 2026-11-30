@@ -786,6 +786,22 @@ export class RoomManager {
     ];
   }
 
+  clearCinema(socketId: string): RoomEventTarget[] {
+    const room = this.getPlayerRoom(socketId);
+    if (!room || room.env !== 'campfire') return [];
+    const player = room.players.get(socketId);
+    if (!player || !room.cinema) return [];
+    room.cinema = null;
+    return [
+      { roomId: room.id, event: 'cinema:update', payload: null },
+      {
+        roomId: room.id,
+        event: 'room:system',
+        payload: this.makeSystemEvent(`🎬 ${player.nickname} perdedeki videoyu kapattı.`, 'action'),
+      },
+    ];
+  }
+
   addBoardStroke(socketId: string, stroke: BoardStroke): RoomEventTarget | null {
     const room = this.getPlayerRoom(socketId);
     if (!room || room.env !== 'cafe') return null;

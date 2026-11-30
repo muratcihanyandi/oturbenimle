@@ -270,6 +270,12 @@ export function createAppServer(customDataDir?: string): AppServerHandle {
       emitBroadcasts(broadcasts);
     });
 
+    socket.on('cinema:clear', () => {
+      if (!moderation.checkRateLimit(socket.id, 'action', 4, 5000)) return;
+      const broadcasts = roomManager.clearCinema(socket.id);
+      emitBroadcasts(broadcasts);
+    });
+
     socket.on('board:stroke', (stroke: BoardStroke) => {
       const broadcast = roomManager.addBoardStroke(socket.id, stroke);
       if (broadcast) {

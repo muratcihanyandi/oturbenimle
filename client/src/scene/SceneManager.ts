@@ -5,13 +5,14 @@ import type { BoardStroke, CinemaState, EnvironmentId, PlayerState } from '@shar
 import { AvatarRig, animateAvatarRig, buildAvatarRig, showSpeechBubble } from './AvatarBuilder';
 import { BeachSceneHandle, buildBeachScene } from './environments/BeachScene';
 import { CafeSceneHandle, buildCafeScene } from './environments/CafeScene';
-import { CampfireSceneHandle, buildCampfireScene } from './environments/CampfireScene';
+import { CampfireSceneHandle, ScreenBounds, buildCampfireScene } from './environments/CampfireScene';
 import { ClubSceneHandle, buildClubScene } from './environments/ClubScene';
 
 export interface SceneCallbacks {
   onClickCinema: () => void;
   onClickBoard: () => void;
   onClickPlayer: (player: PlayerState) => void;
+  onScreenBoundsChange?: (bounds: ScreenBounds | null) => void;
 }
 
 export class SceneManager {
@@ -32,6 +33,9 @@ export class SceneManager {
   private readonly avatars = new Map<string, AvatarRig>();
   private selfId: string | null = null;
   private rafId = 0;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointerNdc = new THREE.Vector2();
+  private pointerDownPos = { x: 0, y: 0 };
 
   constructor(
     canvasContainer: HTMLElement,
@@ -66,9 +70,41 @@ export class SceneManager {
     this.controls.maxDistance = 18;
     this.controls.target.set(0, 1.1, 0);
 
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointerdown', this.onCanvasPointerDown);
+    dom.addEventListener('pointerup', this.onCanvasPointerUp);
+    dom.addEventListener('pointermove', this.onCanvasPointerMove);
+
     window.addEventListener('resize', this.handleResize);
     this.animate();
   }
+
+  private isHittingCinemaScreen(clientX: number, clientY: number): boolean {
+    if (!this.campfireHandle || this.currentEnv !== 'campfire') return false;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const hits = this.raycaster.intersectObject(this.campfireHandle.screenSurface, false);
+    return hits.length > 0;
+  }
+
+  private onCanvasPointerDown = (e: PointerEvent): void => {
+    this.pointerDownPos = { x: e.clientX, y: e.clientY };
+  };
+
+  private onCanvasPointerMove = (e: PointerEvent): void => {
+    const hit = this.isHittingCinemaScreen(e.clientX, e.clientY);
+    this.renderer.domElement.style.cursor = hit ? 'pointer' : '';
+  };
+
+  private onCanvasPointerUp = (e: PointerEvent): void => {
+    const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
+    if (dist > 6) return;
+    if (this.isHittingCinemaScreen(e.clientX, e.clientY)) {
+      this.callbacks.onClickCinema();
+    }
+  };
 
   private handleResize = (): void => {
     const w = window.innerWidth;
@@ -87,7 +123,7 @@ export class SceneManager {
     if (env === 'campfire') {
       this.scene.background = new THREE.Color(0x0b1220);
       this.scene.fog = new THREE.Fog(0x0b1220, 22, 52);
-      this.campfireHandle = buildCampfireScene(this.callbacks.onClickCinema);
+      this.campfireHandle = buildCampfireScene();
       this.envRoot = this.campfireHandle.group;
       this.camera.position.set(0, 5.8, 9.5);
       this.controls.target.set(0, 1.1, -0.5);
@@ -292,11 +328,24 @@ export class SceneManager {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer.render(this.scene, this.camera);
+
+    if (this.callbacks.onScreenBoundsChange) {
+      if (this.campfireHandle && this.currentEnv === 'campfire') {
+        const bounds = this.campfireHandle.getScreenBounds(this.camera, window.innerWidth, window.innerHeight);
+        this.callbacks.onScreenBoundsChange(bounds);
+      } else {
+        this.callbacks.onScreenBoundsChange(null);
+      }
+    }
   };
 
   dispose(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
+    const dom = this.renderer.domElement;
+    dom.removeEventListener('pointerdown', this.onCanvasPointerDown);
+    dom.removeEventListener('pointerup', this.onCanvasPointerUp);
+    dom.removeEventListener('pointermove', this.onCanvasPointerMove);
     this.clearPlayers();
     this.clearEnvironment();
     this.controls.dispose();

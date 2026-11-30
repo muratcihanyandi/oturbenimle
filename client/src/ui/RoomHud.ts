@@ -10,6 +10,8 @@ import type {
   SystemEvent,
 } from '@shared/types';
 
+import type { ScreenBounds } from '../scene/environments/CampfireScene';
+
 export interface RoomHudCallbacks {
   onNextMatch: () => void;
   onToggleSound: () => boolean;
@@ -19,6 +21,7 @@ export interface RoomHudCallbacks {
   onTeleport: (env: EnvironmentId) => void;
   onSubmitReport: (targetId: string, reason: string) => void;
   onSetCinema: (url: string, title?: string) => void;
+  onClearCinema: () => void;
   onBoardStroke: (stroke: BoardStroke) => void;
   onBoardClear: () => void;
   onAcceptInvite: (fromId: string) => void;
@@ -42,8 +45,6 @@ export class RoomHud {
   private readonly btnDjMute = document.getElementById('btn-dj-mute')!;
 
   private readonly movieOverlay = document.getElementById('movie-overlay')!;
-  private readonly movieTitle = document.getElementById('movie-title')!;
-  private readonly moviePlayerFrame = document.getElementById('movie-player-frame')!;
 
   private currentSnapshot: RoomSnapshot | null = null;
   private players: PlayerState[] = [];
@@ -51,6 +52,10 @@ export class RoomHud {
   private isSeated = true;
   private djMuted = false;
   private currentDjVideoId = '';
+  private activeCinema: CinemaState | null = null;
+  private cinemaJoined = false;
+  private lastScreenBounds: ScreenBounds | null = null;
+  private lastAppliedRect = '';
 
   constructor(private readonly callbacks: RoomHudCallbacks) {
     document.getElementById('btn-next-match')!.addEventListener('click', () => this.callbacks.onNextMatch());
@@ -69,12 +74,6 @@ export class RoomHud {
       if (this.currentDjVideoId) {
         this.mountYouTubeIframe(this.djPlayerFrame, this.currentDjVideoId, this.djMuted);
       }
-    });
-
-    document.getElementById('btn-movie-change')!.addEventListener('click', () => this.openYouTubeModal('cinema'));
-    document.getElementById('btn-movie-close')!.addEventListener('click', () => {
-      this.moviePlayerFrame.innerHTML = '';
-      this.movieOverlay.classList.add('hidden');
     });
 
     this.chatForm.addEventListener('submit', (e) => {
@@ -111,8 +110,15 @@ export class RoomHud {
     this.renderActionButtons(snapshot.env);
 
     // Cinema & DJ widgets
-    this.moviePlayerFrame.innerHTML = '';
+    this.activeCinema = null;
+    this.cinemaJoined = false;
+    this.lastAppliedRect = '';
+    this.movieOverlay.innerHTML = '';
     this.movieOverlay.classList.add('hidden');
+
+    if (snapshot.env === 'campfire' && snapshot.cinema) {
+      this.updateCinema(snapshot.cinema, false);
+    }
 
     if (snapshot.env === 'club') {
       this.clubDjWidget.classList.remove('hidden');
@@ -131,8 +137,11 @@ export class RoomHud {
     this.bottomBar.classList.add('hidden');
     this.clubDjWidget.classList.add('hidden');
     this.djPlayerFrame.innerHTML = '';
+    this.activeCinema = null;
+    this.cinemaJoined = false;
+    this.lastAppliedRect = '';
     this.movieOverlay.classList.add('hidden');
-    this.moviePlayerFrame.innerHTML = '';
+    this.movieOverlay.innerHTML = '';
     this.closeModal();
     this.currentSnapshot = null;
   }
@@ -193,32 +202,144 @@ export class RoomHud {
     this.scrollFeed();
   }
 
-  updateCinema(cinema: CinemaState | null, autoOpenMovie = true): void {
-    if (!cinema || !this.currentSnapshot) return;
+  setCinemaScreenBounds(bounds: ScreenBounds | null): void {
+    this.lastScreenBounds = bounds;
+    if (!this.activeCinema || this.currentSnapshot?.env !== 'campfire' || !bounds || !bounds.visible) {
+      this.movieOverlay.classList.add('hidden');
+      return;
+    }
+
+    const l = Math.round(bounds.left);
+    const t = Math.round(bounds.top);
+    const w = Math.round(bounds.width);
+    const h = Math.round(bounds.height);
+    const key = `${l},${t},${w},${h}`;
+
+    this.movieOverlay.classList.remove('hidden');
+    if (key !== this.lastAppliedRect) {
+      this.lastAppliedRect = key;
+      this.movieOverlay.style.left = `${bounds.left}px`;
+      this.movieOverlay.style.top = `${bounds.top}px`;
+      this.movieOverlay.style.width = `${bounds.width}px`;
+      this.movieOverlay.style.height = `${bounds.height}px`;
+    }
+  }
+
+  updateCinema(cinema: CinemaState | null, autoPlayCinema = true): void {
+    if (!this.currentSnapshot) return;
+
     if (this.currentSnapshot.env === 'club') {
+      if (!cinema) return;
       this.djTrackTitle.textContent = `▶ ${cinema.title}`;
       this.currentDjVideoId = cinema.videoId;
       this.mountYouTubeIframe(this.djPlayerFrame, cinema.videoId, this.djMuted, cinema.startedAt);
       return;
     }
 
-    if (this.currentSnapshot.env === 'campfire' && autoOpenMovie) {
-      this.movieTitle.textContent = `🎬 ${cinema.startedBy}: ${cinema.title}`;
-      this.movieOverlay.classList.remove('hidden');
-      this.mountYouTubeIframe(this.moviePlayerFrame, cinema.videoId, false, cinema.startedAt);
+    if (this.currentSnapshot.env === 'campfire') {
+      this.activeCinema = cinema;
+      this.cinemaJoined = Boolean(cinema && autoPlayCinema);
+      this.renderCampfireCinemaOverlay();
+      this.setCinemaScreenBounds(this.lastScreenBounds);
     }
   }
 
+  private renderCampfireCinemaOverlay(): void {
+    if (!this.activeCinema) {
+      this.movieOverlay.innerHTML = '';
+      this.movieOverlay.classList.add('hidden');
+      return;
+    }
+
+    if (!this.cinemaJoined) {
+      this.movieOverlay.innerHTML = `
+        <button
+          type="button"
+          id="btn-join-cinema"
+          class="w-full h-full flex flex-col items-center justify-center gap-1 text-white px-2 text-center cursor-pointer"
+          style="background: rgba(15, 23, 42, 0.92);"
+        >
+          <span class="text-base sm:text-lg font-bold text-amber-300">▶ İzlemeye katıl</span>
+          <span class="text-[11px] opacity-75">${this.escapeHtml(this.activeCinema.startedBy)} bir video açtı</span>
+        </button>
+      `;
+      this.movieOverlay.querySelector('#btn-join-cinema')?.addEventListener('click', () => {
+        this.cinemaJoined = true;
+        this.renderCampfireCinemaOverlay();
+      });
+      return;
+    }
+
+    this.movieOverlay.innerHTML = `
+      <div id="movie-iframe-host" class="w-full h-full"></div>
+      <button
+        type="button"
+        id="btn-close-cinema-all"
+        title="Videoyu herkes için kapat"
+        style="position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 999px; border: 0; background: rgba(0, 0, 0, 0.72); color: #ffffff; cursor: pointer; font-size: 13px; line-height: 26px; text-align: center;"
+      >✕</button>
+    `;
+    const host = this.movieOverlay.querySelector('#movie-iframe-host') as HTMLElement;
+    this.mountYouTubeIframe(host, this.activeCinema.videoId, false, this.activeCinema.startedAt);
+    this.movieOverlay.querySelector('#btn-close-cinema-all')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onClearCinema();
+    });
+  }
+
   openYouTubeModal(mode: 'cinema' | 'dj'): void {
-    const title = mode === 'dj' ? '🎧 Kulüp DJ Parçası Değiştir' : '🎬 Perdeye YouTube Videosu Aç';
+    if (mode === 'cinema') {
+      this.modalBackdrop.innerHTML = `
+        <div class="w-full max-w-[420px] rounded-[10px] p-4 space-y-3" style="background: rgb(17, 24, 39); border: 1px solid rgb(51, 65, 85);">
+          <h3 class="text-sm font-bold" style="color: rgb(251, 191, 36);">🎬 Perdede ne izleyelim?</h3>
+          <input
+            id="video-url"
+            type="url"
+            placeholder="YouTube linkini yapıştır"
+            class="w-full rounded-md px-3 py-2 text-base text-slate-100 outline-none"
+            style="background: rgb(15, 23, 42); border: 1px solid rgb(71, 85, 105);"
+          />
+          <p class="text-xs leading-relaxed" style="color: rgb(148, 163, 184);">
+            Video ateş başındaki herkesin perdesinde açılır. Uygunsuz video açanlar uzaklaştırılır.
+          </p>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" id="modal-close" class="px-3 py-1.5 rounded-md bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold">
+              Vazgeç
+            </button>
+            <button type="button" id="yt-submit-btn" class="px-3.5 py-1.5 rounded-md text-white text-xs font-bold" style="background: rgb(220, 38, 38);">
+              Perdede aç
+            </button>
+          </div>
+        </div>
+      `;
+      this.modalBackdrop.classList.remove('hidden');
+      const urlInput = document.getElementById('video-url') as HTMLInputElement;
+      urlInput.focus();
+      this.modalBackdrop.querySelector('#modal-close')?.addEventListener('click', () => this.closeModal());
+      const submit = () => {
+        const url = urlInput.value.trim();
+        if (!url) return;
+        this.callbacks.onSetCinema(url);
+        this.closeModal();
+      };
+      this.modalBackdrop.querySelector('#yt-submit-btn')?.addEventListener('click', submit);
+      urlInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submit();
+        }
+      });
+      return;
+    }
+
     this.modalBackdrop.innerHTML = `
       <div class="glass-panel w-full max-w-sm rounded-xl p-4 space-y-3">
         <div class="flex items-center justify-between">
-          <h3 class="text-sm font-bold text-amber-300">${title}</h3>
+          <h3 class="text-sm font-bold text-amber-300">🎧 Kulüp DJ Parçası Değiştir</h3>
           <button type="button" id="modal-close" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-xs">✕</button>
         </div>
         <input id="yt-url-input" type="text" placeholder="https://www.youtube.com/watch?v=..." class="pixel-input w-full rounded-lg px-3 py-2 text-xs text-slate-100" />
-        <input id="yt-title-input" type="text" maxlength="60" placeholder="Video / Parça adı (isteğe bağlı)" class="pixel-input w-full rounded-lg px-3 py-2 text-xs text-slate-100" />
+        <input id="yt-title-input" type="text" maxlength="60" placeholder="Parça adı (isteğe bağlı)" class="pixel-input w-full rounded-lg px-3 py-2 text-xs text-slate-100" />
         <button type="button" id="yt-submit-btn" class="w-full bg-amber-600 hover:bg-amber-500 text-white py-2 rounded-lg text-xs font-bold">
           ▶ Başlat
         </button>

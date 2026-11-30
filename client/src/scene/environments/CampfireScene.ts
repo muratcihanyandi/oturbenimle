@@ -1,9 +1,18 @@
 import * as THREE from 'three';
-import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { CinemaState } from '@shared/types';
+
+export interface ScreenBounds {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  visible: boolean;
+}
 
 export interface CampfireSceneHandle {
   group: THREE.Group;
+  screenSurface: THREE.Mesh;
+  getScreenBounds: (camera: THREE.Camera, viewW: number, viewH: number) => ScreenBounds;
   update: (elapsed: number, delta: number) => void;
   boostFire: () => void;
   updateCinemaLabel: (cinema: CinemaState | null) => void;
@@ -143,7 +152,7 @@ function createChair(): THREE.Group {
   return chair;
 }
 
-export function buildCampfireScene(onClickCinema: () => void): CampfireSceneHandle {
+export function buildCampfireScene(): CampfireSceneHandle {
   const group = new THREE.Group();
 
   // Balanced night lighting (explicit decay = 1 for Three.js r170+)
@@ -419,17 +428,6 @@ export function buildCampfireScene(onClickCinema: () => void): CampfireSceneHand
     screenGroup.add(post);
   }
 
-  const cinemaBtn = document.createElement('button');
-  cinemaBtn.type = 'button';
-  cinemaBtn.className = 'cinema-prompt-badge';
-  cinemaBtn.textContent = '🎬 Perdeyi Aç / YouTube Linki At';
-  cinemaBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    onClickCinema();
-  });
-  const cinemaLabel = new CSS2DObject(cinemaBtn);
-  cinemaLabel.position.set(0, -1.55, 0.2);
-  screenGroup.add(cinemaLabel);
   group.add(screenGroup);
 
   // Tents & Pine Trees
@@ -471,8 +469,46 @@ export function buildCampfireScene(onClickCinema: () => void): CampfireSceneHand
   let boostUntil = 0;
   let logDropStart = 0;
 
+  const cornerVec = new THREE.Vector3();
+  const corners: Array<[number, number]> = [
+    [-2.95, 1.6],
+    [2.95, 1.6],
+    [-2.95, -1.6],
+    [2.95, -1.6],
+  ];
+
   return {
     group,
+    screenSurface: surface,
+    getScreenBounds(camera: THREE.Camera, viewW: number, viewH: number): ScreenBounds {
+      surface.updateWorldMatrix(true, false);
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+
+      for (const [cx, cy] of corners) {
+        cornerVec.set(cx, cy, 0);
+        surface.localToWorld(cornerVec);
+        cornerVec.project(camera);
+        if (cornerVec.z > 1) {
+          return { left: 0, top: 0, width: 0, height: 0, visible: false };
+        }
+        const sx = (cornerVec.x * 0.5 + 0.5) * viewW;
+        const sy = (-cornerVec.y * 0.5 + 0.5) * viewH;
+        if (sx < minX) minX = sx;
+        if (sx > maxX) maxX = sx;
+        if (sy < minY) minY = sy;
+        if (sy > maxY) maxY = sy;
+      }
+
+      const width = maxX - minX;
+      const height = maxY - minY;
+      if (width < 24 || height < 18) {
+        return { left: 0, top: 0, width: 0, height: 0, visible: false };
+      }
+      return { left: minX, top: minY, width, height, visible: true };
+    },
     boostFire() {
       const now = Date.now();
       boostUntil = now + 2600;
@@ -481,11 +517,6 @@ export function buildCampfireScene(onClickCinema: () => void): CampfireSceneHand
     updateCinemaLabel(cinema: CinemaState | null) {
       drawScreenCanvas(sctx, screenCanvas.width, screenCanvas.height, cinema);
       screenTex.needsUpdate = true;
-      if (cinema) {
-        cinemaBtn.textContent = `▶ ${cinema.title} (${cinema.startedBy}) — İzle / Değiştir`;
-      } else {
-        cinemaBtn.textContent = '🎬 Perdeyi Aç / YouTube Linki At';
-      }
     },
     update(elapsed: number, delta: number) {
       const now = Date.now();
@@ -546,7 +577,6 @@ export function buildCampfireScene(onClickCinema: () => void): CampfireSceneHand
       cat.rotation.y = -catAngle + Math.PI / 2;
     },
     dispose() {
-      cinemaBtn.remove();
       grassTex.dispose();
       screenTex.dispose();
     },

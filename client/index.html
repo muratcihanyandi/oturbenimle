@@ -41,42 +41,34 @@
     </div>
 
     <!-- Club DJ Widget (top-left inside Club) -->
-    <div id="club-dj-widget" class="hidden fixed top-4 left-4 z-30 w-64 bg-[#14171f]/95 border border-[#2c3344] rounded-xl p-2.5 shadow-2xl">
-      <div class="flex items-center justify-between gap-2 mb-1.5">
-        <div class="text-xs font-bold text-fuchsia-300 flex items-center gap-1.5 truncate">
-          <span>🎧</span>
-          <span>Kulüp DJ</span>
-        </div>
-        <div class="flex items-center gap-1">
-          <button id="btn-dj-change" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">
-            Parça Değiştir
-          </button>
-          <button id="btn-dj-mute" class="text-xs px-2 py-0.5 rounded bg-purple-700 hover:bg-purple-600 text-white">
-            🔊
-          </button>
+    <div id="club-dj-widget" class="hidden fixed top-16 left-2 z-20 max-w-[min(92vw,360px)] rounded-[10px] px-2 py-1.5 shadow-2xl" style="background: rgba(17, 20, 31, 0.92); border: 1px solid #a21caf;">
+      <div class="flex items-center gap-2.5">
+        <div id="dj-player-frame" class="w-[112px] h-[63px] shrink-0 rounded overflow-hidden bg-black"></div>
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] font-bold text-fuchsia-300 truncate">🎧 Kulüp DJ</span>
+            <div class="flex items-center gap-1 shrink-0">
+              <button id="btn-dj-change" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200">
+                Değiştir
+              </button>
+              <button id="btn-dj-mute" class="text-xs px-1.5 py-0.5 rounded bg-purple-700 hover:bg-purple-600 text-white">
+                🔊
+              </button>
+            </div>
+          </div>
+          <div id="dj-track-title" class="text-[11px] text-amber-300 truncate">
+            ▶ Kulüp Mix
+          </div>
         </div>
       </div>
-      <div id="dj-track-title" class="text-[11px] text-amber-300 truncate mb-1.5">
-        ▶ Gece Kulübü Mix
-      </div>
-      <div id="dj-player-frame" class="w-full aspect-video rounded-lg overflow-hidden bg-black/80 border border-slate-700/80"></div>
     </div>
 
-    <!-- Campfire Cinema Overlay -->
-    <div id="movie-overlay" class="hidden fixed top-16 left-0 right-0 mx-auto z-30 w-[min(92vw,440px)] bg-[#0f131c] border border-[#2c3344] rounded-xl p-2.5 shadow-2xl">
-      <div class="flex items-center justify-between gap-2 mb-1.5">
-        <span id="movie-title" class="text-xs text-amber-300 truncate">🎬 Perde</span>
-        <div class="flex items-center gap-1.5">
-          <button id="btn-movie-change" class="text-[11px] px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white">
-            Link Değiştir
-          </button>
-          <button id="btn-movie-close" class="text-xs px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">
-            ✕
-          </button>
-        </div>
-      </div>
-      <div id="movie-player-frame" class="w-full aspect-video rounded-lg overflow-hidden bg-black"></div>
-    </div>
+    <!-- Campfire Cinema Overlay (dynamically projected onto 3D screen) -->
+    <div
+      id="movie-overlay"
+      class="hidden fixed bg-black rounded overflow-hidden"
+      style="z-index: 3; box-shadow: 0 0 40px rgba(255, 255, 255, 0.15);"
+    ></div>
 
     <!-- Mobile / Virtual Joystick -->
     <div id="mobile-joystick-zone" class="hidden">

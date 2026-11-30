@@ -26,6 +26,7 @@ const toastBanner = document.getElementById('toast-banner')!;
 let currentRoom: RoomSnapshot | null = null;
 let boardStrokesCache: BoardStroke[] = [];
 let toastTimer: number | null = null;
+let pendingCinemaStart = false;
 
 function showToast(msg: string): void {
   toastBanner.textContent = msg;
@@ -41,13 +42,12 @@ const sceneManager = new SceneManager(
   document.getElementById('label-container')!,
   {
     onClickCinema: () => {
-      if (currentRoom?.env === 'campfire') {
-        if (currentRoom.cinema) {
-          roomHud.updateCinema(currentRoom.cinema, true);
-        } else {
-          roomHud.openYouTubeModal('cinema');
-        }
+      if (currentRoom?.env === 'campfire' && !currentRoom.cinema) {
+        roomHud.openYouTubeModal('cinema');
       }
+    },
+    onScreenBoundsChange: (bounds) => {
+      roomHud.setCinemaScreenBounds(bounds);
     },
     onClickBoard: () => {
       if (currentRoom?.env === 'cafe') {
@@ -103,7 +103,11 @@ const roomHud = new RoomHud({
   },
   onTeleport: (env) => socket.emit('room:teleport', { env }),
   onSubmitReport: (targetId, reason) => socket.emit('report:submit', { targetId, reason }),
-  onSetCinema: (url, title) => socket.emit('cinema:set', { url, title }),
+  onSetCinema: (url, title) => {
+    pendingCinemaStart = true;
+    socket.emit('cinema:set', { url, title });
+  },
+  onClearCinema: () => socket.emit('cinema:clear'),
   onBoardStroke: (stroke) => {
     boardStrokesCache.push(stroke);
     sceneManager.applyBoardStroke(stroke);
@@ -203,12 +207,14 @@ socket.on('room:action', (act: ActionBroadcast) => {
   }
 });
 
-socket.on('cinema:update', (cinema: CinemaState) => {
+socket.on('cinema:update', (cinema: CinemaState | null) => {
   if (currentRoom) {
     currentRoom.cinema = cinema;
   }
+  const initiatedBySelf = pendingCinemaStart;
+  pendingCinemaStart = false;
   sceneManager.updateCinema(cinema);
-  roomHud.updateCinema(cinema, true);
+  roomHud.updateCinema(cinema, initiatedBySelf);
 });
 
 socket.on('board:stroke', (stroke: BoardStroke) => {
