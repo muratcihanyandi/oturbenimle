@@ -453,17 +453,100 @@ export function buildCampfireScene(): CampfireSceneHandle {
     group.add(pine);
   }
 
-  // Wandering low-poly cat
+  // Wandering cute voxel cat (facing +Z)
   const cat = new THREE.Group();
-  const catMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
-  const catBody = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.24, 0.22), catMat);
-  catBody.position.y = 0.2;
+  const catFurMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+  const catStripeMat = new THREE.MeshLambertMaterial({ color: 0xc2410c });
+  const catWhiteMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
+  const catPinkMat = new THREE.MeshLambertMaterial({ color: 0xf472b6 });
+  const catEyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+  const catBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.44), catFurMat);
+  catBody.position.set(0, 0.23, 0);
   catBody.castShadow = true;
   cat.add(catBody);
-  const catHead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.22), catMat);
-  catHead.position.set(0.24, 0.34, 0);
+
+  // Back tabby stripes & white chest
+  for (const sz of [-0.08, 0.04]) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.06, 0.05), catStripeMat);
+    stripe.position.set(0, 0.32, sz);
+    cat.add(stripe);
+  }
+  const catChest = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.06), catWhiteMat);
+  catChest.position.set(0, 0.2, 0.21);
+  cat.add(catChest);
+
+  // Red collar
+  const collar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.05, 0.22),
+    new THREE.MeshLambertMaterial({ color: 0xdc2626 })
+  );
+  collar.position.set(0, 0.32, 0.16);
+  cat.add(collar);
+
+  // Head + muzzle + ears + eyes + nose
+  const catHeadGroup = new THREE.Group();
+  catHeadGroup.position.set(0, 0.42, 0.22);
+  const catHead = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.21, 0.22), catFurMat);
   catHead.castShadow = true;
-  cat.add(catHead);
+  catHeadGroup.add(catHead);
+
+  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.05), catWhiteMat);
+  muzzle.position.set(0, -0.04, 0.11);
+  catHeadGroup.add(muzzle);
+
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.02), catPinkMat);
+  nose.position.set(0, -0.02, 0.14);
+  catHeadGroup.add(nose);
+
+  for (const ex of [-0.06, 0.06]) {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 0.02), catEyeMat);
+    eye.position.set(ex, 0.02, 0.11);
+    catHeadGroup.add(eye);
+
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.11, 4), catFurMat);
+    ear.position.set(ex * 1.1, 0.15, -0.01);
+    ear.rotation.y = Math.PI / 4;
+    catHeadGroup.add(ear);
+
+    const innerEar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.02), catPinkMat);
+    innerEar.position.set(ex * 1.1, 0.14, 0.02);
+    catHeadGroup.add(innerEar);
+  }
+  cat.add(catHeadGroup);
+
+  // 4 walking legs with white paws
+  const catLegs: THREE.Group[] = [];
+  const legPositions: Array<[number, number]> = [
+    [-0.08, 0.14],
+    [0.08, 0.14],
+    [-0.08, -0.14],
+    [0.08, -0.14],
+  ];
+  for (const [lx, lz] of legPositions) {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(lx, 0.14, lz);
+    const legMesh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.07), catFurMat);
+    legMesh.position.y = -0.06;
+    legMesh.castShadow = true;
+    const paw = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.04, 0.085), catWhiteMat);
+    paw.position.set(0, -0.11, 0.01);
+    legPivot.add(legMesh, paw);
+    cat.add(legPivot);
+    catLegs.push(legPivot);
+  }
+
+  // Swishing curved tail
+  const catTailPivot = new THREE.Group();
+  catTailPivot.position.set(0, 0.28, -0.22);
+  const tailBase = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.24, 0.055), catFurMat);
+  tailBase.position.set(0, 0.11, -0.04);
+  tailBase.rotation.x = -0.35;
+  const tailTip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.07, 0.055), catWhiteMat);
+  tailTip.position.set(0, 0.22, -0.08);
+  catTailPivot.add(tailBase, tailTip);
+  cat.add(catTailPivot);
+
   group.add(cat);
 
   let boostUntil = 0;
@@ -574,7 +657,14 @@ export function buildCampfireScene(): CampfireSceneHandle {
 
       const catAngle = elapsed * 0.22;
       cat.position.set(Math.cos(catAngle) * 5.2, 0, Math.sin(catAngle) * 5.2);
-      cat.rotation.y = -catAngle + Math.PI / 2;
+      cat.rotation.y = Math.atan2(-Math.sin(catAngle), Math.cos(catAngle));
+      const step = Math.sin(elapsed * 8) * 0.42;
+      catLegs[0].rotation.x = step;
+      catLegs[3].rotation.x = step;
+      catLegs[1].rotation.x = -step;
+      catLegs[2].rotation.x = -step;
+      catTailPivot.rotation.z = Math.sin(elapsed * 4.5) * 0.28;
+      catHeadGroup.rotation.y = Math.sin(elapsed * 1.8) * 0.14;
     },
     dispose() {
       grassTex.dispose();
