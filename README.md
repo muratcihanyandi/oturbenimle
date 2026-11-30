@@ -12,20 +12,19 @@ Kayıt ve şifre gerektirmeyen, Three.js tabanlı low-poly 3D sosyal sohbet ve b
 
 ## Raspberry Pi 5 / Docker ile Çalıştırma
 
-İmaj **GHCR**'den çekilir (`ghcr.io/muratcihanyandi/oturbenimle:latest`); Pi üzerinde build yapılmaz:
+İmaj **GHCR**'den çekilir (`ghcr.io/muratcihanyandi/oturbenimle:latest`); hedef makinede build yapılmaz:
 
 ```bash
-# Private paket ise bir kez giriş yapın:
-#   echo <GITHUB_PAT> | docker login ghcr.io -u muratcihanyandi --password-stdin
+# Paket PRIVATE; pull için bir kez GHCR girişi gerekir (Pi'de zaten yapılı):
+echo <GITHUB_PAT> | docker login ghcr.io -u muratcihanyandi --password-stdin
 
-git clone https://github.com/muratcihanyandi/oturbenimle.git
-cd oturbenimle
 docker compose pull
 docker compose up -d
 ```
 
-`main` dalına her push'ta GitHub Actions imajı `linux/arm64` olarak derleyip GHCR'ye
-`:latest` ve `:<commit-sha>` etiketleriyle gönderir (`.github/workflows/docker-publish.yml`).
+İmaj **Pi üzerinde natively** (arm64) derlenip GHCR'ye gönderilir — `scripts/deploy-pi.sh`.
+GitHub Actions (`.github/workflows/docker-build.yml`) yalnızca `linux/arm64` build'ini
+doğrular, push etmez (paket private ve Actions `GITHUB_TOKEN`'ı mevcut pakete yazamıyor).
 Belirli bir sürüme sabitlemek için: `OTURBENIMLE_IMAGE=ghcr.io/muratcihanyandi/oturbenimle:<sha>`.
 
 Uygulama varsayılan olarak **`3050`** portundan yayın yapar:

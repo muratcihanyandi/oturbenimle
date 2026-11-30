@@ -1,0 +1,33 @@
+name: Verify Docker build (arm64)
+
+# The GHCR package is private and is published from the Raspberry Pi itself
+# (scripts/deploy-pi.sh), because the Actions GITHUB_TOKEN cannot write to a
+# package it did not create. This workflow is a build-only safety check: it
+# proves the linux/arm64 image still builds without pushing anything.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Raspberry Pi 5 is aarch64, so that is the platform that matters.
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          platforms: linux/arm64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
