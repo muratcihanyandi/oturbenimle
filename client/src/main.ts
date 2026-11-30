@@ -205,9 +205,19 @@ socket.on('room:action', (act: ActionBroadcast) => {
     roomHud.setDancing(act.meta.dancing);
   }
   if (act.action === 'order_item' && act.targetId && act.itemLabel) {
-    sceneManager.triggerPlayerAction(act.targetId, act.action, undefined, act.meta, act.itemLabel);
+    sceneManager.triggerPlayerAction(act.targetId, act.action, undefined, act.meta, act.itemLabel, act.itemId);
+    if (act.targetId === currentRoom?.selfId) {
+      roomHud.setHeldItem(act.itemLabel, false);
+    }
   } else {
     sceneManager.triggerPlayerAction(act.playerId, act.action, act.until, act.meta);
+    if (act.playerId === currentRoom?.selfId) {
+      if (act.action === 'heat_item' && act.itemLabel) {
+        roomHud.setHeldItem(act.itemLabel, true);
+      } else if (act.action === 'consume_item') {
+        roomHud.setHeldItem(null, false);
+      }
+    }
   }
 });
 

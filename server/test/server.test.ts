@@ -113,6 +113,19 @@ describe('RoomManager', () => {
     // Fan grill: grillLevel rises
     const g1 = rm.handleAction('s1', 'fan_grill').find((e) => e.event === 'fire:state')?.payload as { grillLevel: number };
     expect(g1.grillLevel).toBeGreaterThan(0.3);
+
+    // Order, heat, and consume menu item
+    const order = rm.handleAction('s1', 'order_item', { itemId: 'marshmallow' });
+    expect(order.some((e) => e.event === 'room:action')).toBe(true);
+    expect(rm.getPlayer('s1')?.heldItemId).toBe('marshmallow');
+
+    const heat = rm.handleAction('s1', 'heat_item');
+    expect(heat.some((e) => e.event === 'room:action')).toBe(true);
+    expect(rm.getPlayer('s1')?.heldHeated).toBe(true);
+
+    const consume = rm.handleAction('s1', 'consume_item');
+    expect(consume.some((e) => e.event === 'room:action')).toBe(true);
+    expect(rm.getPlayer('s1')?.heldItem).toBeNull();
   });
 });
 

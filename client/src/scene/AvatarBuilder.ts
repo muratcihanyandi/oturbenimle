@@ -9,7 +9,8 @@ export interface AvatarRig {
   rightArm: THREE.Mesh;
   leftLeg: THREE.Mesh;
   rightLeg: THREE.Mesh;
-  heldMesh: THREE.Mesh;
+  heldGroup: THREE.Group;
+  fanCard: THREE.Mesh;
   rodGroup: THREE.Group;
   labelWrap: HTMLDivElement;
   bubbleEl: HTMLDivElement;
@@ -19,6 +20,7 @@ export interface AvatarRig {
   targetX: number;
   targetZ: number;
   targetRotY: number;
+  actionDurationMs: number;
 }
 
 const SHIRT_COLORS = [0x3b82f6, 0x8b5cf6, 0x10b981, 0xf43f5e, 0xf59e0b, 0x0ea5e9, 0xec4899, 0x22c55e];
@@ -78,12 +80,10 @@ function createPixelFaceTexture(skinHex: number, hairHex: number, hasGlasses: bo
 
   if (hasGlasses) {
     ctx.fillStyle = '#1e293b';
-    // Top & bottom rims around eye box without blocking pupils
     ctx.fillRect(6, 13, 7, 1);
     ctx.fillRect(19, 13, 7, 1);
     ctx.fillRect(6, 18, 7, 1);
     ctx.fillRect(19, 18, 7, 1);
-    // Outer sides & bridge
     ctx.fillRect(6, 14, 1, 4);
     ctx.fillRect(12, 14, 1, 4);
     ctx.fillRect(19, 14, 1, 4);
@@ -104,6 +104,217 @@ function createPixelFaceTexture(skinHex: number, hairHex: number, hasGlasses: bo
   texture.minFilter = THREE.NearestFilter;
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
+}
+
+function addSteamWisps(parent: THREE.Group, yStart: number): void {
+  const steamMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.6 });
+  for (let i = 0; i < 2; i++) {
+    const wisp = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.045, 0.035), steamMat);
+    wisp.position.set((i - 0.5) * 0.04, yStart + i * 0.055, 0);
+    parent.add(wisp);
+  }
+}
+
+export function rebuildHeldItemProp(rig: AvatarRig): void {
+  while (rig.heldGroup.children.length > 0) {
+    rig.heldGroup.remove(rig.heldGroup.children[0]);
+  }
+
+  const itemId = rig.state.heldItemId;
+  const label = rig.state.heldItem;
+  if (!label) {
+    rig.heldGroup.visible = false;
+    return;
+  }
+
+  rig.heldGroup.visible = true;
+  const heated = Boolean(rig.state.heldHeated);
+  const woodMat = new THREE.MeshLambertMaterial({ color: 0x92400e });
+
+  if (itemId === 'marshmallow') {
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.44, 6), woodMat);
+    stick.rotation.x = Math.PI / 2.4;
+    stick.position.set(0, 0.05, 0.16);
+    rig.heldGroup.add(stick);
+
+    const mColors = heated ? [0xd97706, 0xfbbf24, 0x92400e] : [0xf8fafc, 0xfbcfe8, 0xf8fafc];
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.042, 0.042, 0.06, 8),
+        new THREE.MeshLambertMaterial({ color: mColors[i] })
+      );
+      m.rotation.x = Math.PI / 2.4;
+      m.position.set(0, 0.09 + i * 0.025, 0.25 + i * 0.055);
+      rig.heldGroup.add(m);
+    }
+    if (heated) addSteamWisps(rig.heldGroup, 0.2);
+    return;
+  }
+
+  if (itemId === 'misir') {
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.24, 6), woodMat);
+    stick.position.set(0, 0.06, 0.04);
+    rig.heldGroup.add(stick);
+
+    const cob = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.048, 0.055, 0.2, 8),
+      new THREE.MeshLambertMaterial({ color: heated ? 0xea580c : 0xfacc15 })
+    );
+    cob.position.set(0, 0.2, 0.04);
+    rig.heldGroup.add(cob);
+
+    const charSpot = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, 0.09, 0.115),
+      new THREE.MeshLambertMaterial({ color: heated ? 0x451a03 : 0xd97706 })
+    );
+    charSpot.position.set(0, 0.21, 0.04);
+    rig.heldGroup.add(charSpot);
+    if (heated) addSteamWisps(rig.heldGroup, 0.34);
+    return;
+  }
+
+  if (itemId === 'cay' || itemId === 'ince_cay') {
+    const saucer = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.095, 0.075, 0.02, 10),
+      new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+    );
+    saucer.position.set(0, 0, 0.06);
+    rig.heldGroup.add(saucer);
+
+    const glass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.048, 0.036, 0.14, 10),
+      new THREE.MeshLambertMaterial({ color: 0x991b1b })
+    );
+    glass.position.set(0, 0.08, 0.06);
+    rig.heldGroup.add(glass);
+
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.052, 0.048, 0.02, 10),
+      new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })
+    );
+    rim.position.set(0, 0.145, 0.06);
+    rig.heldGroup.add(rim);
+    addSteamWisps(rig.heldGroup, 0.19);
+    return;
+  }
+
+  if (itemId === 'cikolata' || itemId === 'latte' || itemId === 'turk_kahvesi') {
+    const mugColor = itemId === 'cikolata' ? 0x7c2d12 : itemId === 'latte' ? 0xf8fafc : 0x0ea5e9;
+    const mug = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.055, 0.14, 10),
+      new THREE.MeshLambertMaterial({ color: mugColor })
+    );
+    mug.position.set(0, 0.06, 0.06);
+    rig.heldGroup.add(mug);
+
+    const topFill = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.058, 0.058, 0.015, 10),
+      new THREE.MeshLambertMaterial({ color: itemId === 'latte' ? 0xd6b37c : 0x3b1e0a })
+    );
+    topFill.position.set(0, 0.128, 0.06);
+    rig.heldGroup.add(topFill);
+
+    if (itemId === 'cikolata') {
+      const miniM = new THREE.Mesh(
+        new THREE.BoxGeometry(0.03, 0.03, 0.03),
+        new THREE.MeshLambertMaterial({ color: 0xfef3c7 })
+      );
+      miniM.position.set(0.01, 0.145, 0.06);
+      rig.heldGroup.add(miniM);
+    }
+    if (heated || itemId === 'turk_kahvesi' || itemId === 'latte') {
+      addSteamWisps(rig.heldGroup, 0.18);
+    }
+    return;
+  }
+
+  if (itemId === 'san_sebastian' || itemId === 'kruvasan' || itemId === 'simit_cay' || itemId === 'nachos') {
+    const plate = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.09, 0.02, 12),
+      new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+    );
+    plate.position.set(0, 0.01, 0.08);
+    rig.heldGroup.add(plate);
+
+    if (itemId === 'simit_cay') {
+      const simit = new THREE.Mesh(
+        new THREE.TorusGeometry(0.065, 0.022, 6, 12),
+        new THREE.MeshLambertMaterial({ color: 0xb45309 })
+      );
+      simit.rotation.x = Math.PI / 2;
+      simit.position.set(0, 0.035, 0.08);
+      rig.heldGroup.add(simit);
+    } else if (itemId === 'san_sebastian') {
+      const cake = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 0.075, 0.09),
+        new THREE.MeshLambertMaterial({ color: 0xfde68a })
+      );
+      cake.position.set(0, 0.055, 0.08);
+      const topBurn = new THREE.Mesh(
+        new THREE.BoxGeometry(0.112, 0.02, 0.092),
+        new THREE.MeshLambertMaterial({ color: 0x78350f })
+      );
+      topBurn.position.set(0, 0.095, 0.08);
+      rig.heldGroup.add(cake, topBurn);
+    } else if (itemId === 'kruvasan') {
+      const crois = new THREE.Mesh(
+        new THREE.TorusGeometry(0.05, 0.024, 6, 8, Math.PI * 1.15),
+        new THREE.MeshLambertMaterial({ color: 0xd97706 })
+      );
+      crois.rotation.x = Math.PI / 2;
+      crois.position.set(0, 0.04, 0.08);
+      rig.heldGroup.add(crois);
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const chip = new THREE.Mesh(
+          new THREE.ConeGeometry(0.04, 0.06, 3),
+          new THREE.MeshLambertMaterial({ color: 0xfacc15 })
+        );
+        chip.position.set((i - 1.5) * 0.025, 0.045, 0.08 + (i % 2) * 0.02);
+        chip.rotation.z = (i - 1.5) * 0.35;
+        rig.heldGroup.add(chip);
+      }
+    }
+    return;
+  }
+
+  if (itemId === 'dondurma') {
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.05, 0.14, 8),
+      new THREE.MeshLambertMaterial({ color: 0xd97706 })
+    );
+    cone.rotation.x = Math.PI;
+    cone.position.set(0, 0.06, 0.05);
+    const scoop = new THREE.Mesh(
+      new THREE.SphereGeometry(0.058, 10, 10),
+      new THREE.MeshLambertMaterial({ color: 0xf472b6 })
+    );
+    scoop.position.set(0, 0.14, 0.05);
+    rig.heldGroup.add(cone, scoop);
+    return;
+  }
+
+  // Drinks: limonata, mojito, kokteyl, enerji
+  const drinkColor =
+    itemId === 'limonata'
+      ? 0xfacc15
+      : itemId === 'mojito'
+        ? 0x10b981
+        : itemId === 'kokteyl'
+          ? 0xec4899
+          : 0x06b6d4;
+  const cup = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.042, 0.16, 10),
+    new THREE.MeshLambertMaterial({ color: drinkColor })
+  );
+  cup.position.set(0, 0.07, 0.06);
+  const straw = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.008, 0.008, 0.14, 6),
+    new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+  );
+  straw.position.set(0.02, 0.17, 0.06);
+  straw.rotation.z = -0.22;
+  rig.heldGroup.add(cup, straw);
 }
 
 export function buildAvatarRig(
@@ -131,7 +342,7 @@ export function buildAvatarRig(
   const hairMat = new THREE.MeshLambertMaterial({ color: hairHex });
   const shoeMat = new THREE.MeshLambertMaterial({ color: 0x451a03 });
 
-  // Head with pixel-art front face
+  // Head with pixel-art front face (+Z)
   const faceTex = createPixelFaceTexture(skinHex, hairHex, hasGlasses, state.gender);
   const headMaterials = [
     skinMat,
@@ -146,7 +357,6 @@ export function buildAvatarRig(
   head.castShadow = true;
   bodyGroup.add(head);
 
-  // Female long back hair or male cap
   if (state.gender === 'female') {
     const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.72, 0.24), hairMat);
     backHair.position.set(0, 1.3, -0.2);
@@ -182,14 +392,20 @@ export function buildAvatarRig(
   rightArm.position.set(0.37, 0.8, 0);
   bodyGroup.add(rightArm);
 
-  // Held snack / drink prop
-  const heldMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.16, 0.22, 0.16),
-    new THREE.MeshLambertMaterial({ color: 0xf59e0b })
+  // Held food/drink prop group
+  const heldGroup = new THREE.Group();
+  heldGroup.position.set(0.38, 0.58, 0.18);
+  heldGroup.visible = false;
+  bodyGroup.add(heldGroup);
+
+  // Fanning cardboard prop (shown during fan_grill)
+  const fanCard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 0.32, 0.26),
+    new THREE.MeshLambertMaterial({ color: 0xd97706 })
   );
-  heldMesh.position.set(0.38, 0.65, 0.24);
-  heldMesh.visible = Boolean(state.heldItem);
-  bodyGroup.add(heldMesh);
+  fanCard.position.set(0.38, 0.65, 0.34);
+  fanCard.visible = false;
+  bodyGroup.add(fanCard);
 
   // Fishing rod (hidden unless fishing)
   const rodGroup = new THREE.Group();
@@ -245,14 +461,15 @@ export function buildAvatarRig(
   labelObj.position.set(0, 2.02, 0);
   bodyGroup.add(labelObj);
 
-  return {
+  const rig: AvatarRig = {
     root,
     bodyGroup,
     leftArm,
     rightArm,
     leftLeg,
     rightLeg,
-    heldMesh,
+    heldGroup,
+    fanCard,
     rodGroup,
     labelWrap,
     bubbleEl,
@@ -262,7 +479,10 @@ export function buildAvatarRig(
     targetX: state.x,
     targetZ: state.z,
     targetRotY: state.rotY,
+    actionDurationMs: 2000,
   };
+  rebuildHeldItemProp(rig);
+  return rig;
 }
 
 export function showSpeechBubble(rig: AvatarRig, text: string, durationMs = 5500): void {
@@ -277,36 +497,17 @@ export function showSpeechBubble(rig: AvatarRig, text: string, durationMs = 5500
   }, durationMs);
 }
 
+function lerpAngle(current: number, target: number, alpha: number): number {
+  let diff = target - current;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * alpha;
+}
+
 export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number): void {
   const now = Date.now();
   const activeAction = rig.state.actionUntil > now ? rig.state.action : null;
-
-  // Smooth interpolation toward target position
-  const dx = rig.targetX - rig.root.position.x;
-  const dz = rig.targetZ - rig.root.position.z;
-  const dist = Math.hypot(dx, dz);
   const lerpAlpha = Math.min(1, delta * 10);
-
-  if (activeAction === 'pee') {
-    // Walk away toward outer pine tree briefly
-    const dirLen = Math.hypot(rig.targetX, rig.targetZ) || 1;
-    const awayX = (rig.targetX / dirLen) * 6.8;
-    const awayZ = (rig.targetZ / dirLen) * 6.8;
-    rig.root.position.x += (awayX - rig.root.position.x) * Math.min(1, delta * 3);
-    rig.root.position.z += (awayZ - rig.root.position.z) * Math.min(1, delta * 3);
-  } else {
-    rig.root.position.x += dx * lerpAlpha;
-    rig.root.position.z += dz * lerpAlpha;
-  }
-
-  // Shortest angular lerp
-  let rotDiff = rig.targetRotY - rig.root.rotation.y;
-  while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
-  while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
-  rig.root.rotation.y += rotDiff * lerpAlpha;
-
-  rig.heldMesh.visible = Boolean(rig.state.heldItem);
-  rig.rodGroup.visible = activeAction === 'fish';
 
   // Reset base transforms
   rig.bodyGroup.position.y = 0;
@@ -316,14 +517,176 @@ export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number)
   rig.rightArm.rotation.x = 0;
   rig.leftArm.rotation.z = 0;
   rig.rightArm.rotation.z = 0;
+  rig.heldGroup.position.set(0.38, 0.58, 0.18);
+  rig.heldGroup.rotation.set(0, 0, 0);
+  rig.fanCard.visible = false;
+  rig.rodGroup.visible = activeAction === 'fish';
+  rig.heldGroup.visible = Boolean(rig.state.heldItem);
 
-  if (activeAction === 'jump_fire') {
-    const progress = 1 - Math.max(0, (rig.state.actionUntil - now) / 1800);
-    rig.bodyGroup.position.y = Math.sin(progress * Math.PI) * 1.4;
-    rig.leftArm.rotation.z = -1.2;
-    rig.rightArm.rotation.z = 1.2;
+  const duration = Math.max(500, rig.actionDurationMs);
+  const progress = activeAction
+    ? Math.max(0, Math.min(1, 1 - (rig.state.actionUntil - now) / duration))
+    : 0;
+
+  if (activeAction === 'pee') {
+    const dirLen = Math.hypot(rig.targetX, rig.targetZ) || 1;
+    const awayX = (rig.targetX / dirLen) * 7.2;
+    const awayZ = (rig.targetZ / dirLen) * 7.2;
+    const outAngle = Math.atan2(awayX - rig.targetX, awayZ - rig.targetZ);
+    const backAngle = Math.atan2(rig.targetX - awayX, rig.targetZ - awayZ);
+
+    let destX = awayX;
+    let destZ = awayZ;
+    let destRot = outAngle;
+    let walking = false;
+
+    if (progress < 0.28) {
+      const t = progress / 0.28;
+      destX = rig.targetX + (awayX - rig.targetX) * t;
+      destZ = rig.targetZ + (awayZ - rig.targetZ) * t;
+      destRot = outAngle;
+      walking = true;
+    } else if (progress < 0.72) {
+      destX = awayX;
+      destZ = awayZ;
+      // Face directly outward toward the pine trees (back turned to campfire/camera)
+      destRot = Math.atan2(awayX, awayZ);
+    } else {
+      const t = (progress - 0.72) / 0.28;
+      destX = awayX + (rig.targetX - awayX) * t;
+      destZ = awayZ + (rig.targetZ - awayZ) * t;
+      destRot = backAngle;
+      walking = true;
+    }
+
+    rig.root.position.x += (destX - rig.root.position.x) * Math.min(1, delta * 9);
+    rig.root.position.z += (destZ - rig.root.position.z) * Math.min(1, delta * 9);
+    rig.root.rotation.y = lerpAngle(rig.root.rotation.y, destRot, Math.min(1, delta * 12));
+
+    if (walking) {
+      const swing = Math.sin(elapsed * 11) * 0.65;
+      rig.leftLeg.rotation.x = swing;
+      rig.rightLeg.rotation.x = -swing;
+      rig.leftArm.rotation.x = -swing * 0.6;
+      rig.rightArm.rotation.x = swing * 0.6;
+    } else {
+      rig.bodyGroup.position.y = Math.sin(elapsed * 5) * 0.02;
+    }
     return;
   }
+
+  if (activeAction === 'fan_grill') {
+    // Mangal stands at (-4.6, 1.5); stand on its right side (-3.65, 1.5) facing -X (-Math.PI/2)
+    const grillX = -3.65;
+    const grillZ = 1.5;
+    const toGrillRot = Math.atan2(grillX - rig.targetX, grillZ - rig.targetZ);
+    const toSeatRot = Math.atan2(rig.targetX - grillX, rig.targetZ - grillZ);
+
+    let destX = grillX;
+    let destZ = grillZ;
+    let destRot = -Math.PI / 2;
+    let walking = false;
+
+    if (progress < 0.26) {
+      const t = progress / 0.26;
+      destX = rig.targetX + (grillX - rig.targetX) * t;
+      destZ = rig.targetZ + (grillZ - rig.targetZ) * t;
+      destRot = toGrillRot;
+      walking = true;
+    } else if (progress < 0.72) {
+      destX = grillX;
+      destZ = grillZ;
+      destRot = -Math.PI / 2;
+      rig.fanCard.visible = true;
+      rig.rightArm.rotation.x = -1.1 + Math.sin(elapsed * 18) * 0.55;
+      rig.fanCard.position.y = 0.72 + Math.sin(elapsed * 18) * 0.14;
+      rig.fanCard.rotation.z = Math.sin(elapsed * 18) * 0.35;
+    } else {
+      const t = (progress - 0.72) / 0.28;
+      destX = grillX + (rig.targetX - grillX) * t;
+      destZ = grillZ + (rig.targetZ - grillZ) * t;
+      destRot = toSeatRot;
+      walking = true;
+    }
+
+    rig.root.position.x += (destX - rig.root.position.x) * Math.min(1, delta * 9);
+    rig.root.position.z += (destZ - rig.root.position.z) * Math.min(1, delta * 9);
+    rig.root.rotation.y = lerpAngle(rig.root.rotation.y, destRot, Math.min(1, delta * 12));
+
+    if (walking) {
+      const swing = Math.sin(elapsed * 11) * 0.65;
+      rig.leftLeg.rotation.x = swing;
+      rig.rightLeg.rotation.x = -swing;
+      rig.leftArm.rotation.x = -swing * 0.6;
+      rig.rightArm.rotation.x = swing * 0.6;
+    }
+    return;
+  }
+
+  if (activeAction === 'jump_fire') {
+    // Run in from seat to near-fire edge, leap over the fire to opposite side, then run back to seat
+    const edgeX = rig.targetX * 0.45;
+    const edgeZ = rig.targetZ * 0.45;
+    const oppX = -rig.targetX * 0.58;
+    const oppZ = -rig.targetZ * 0.58;
+    const sideX = -rig.targetZ * 0.75;
+    const sideZ = rig.targetX * 0.75;
+
+    let destX = rig.targetX;
+    let destZ = rig.targetZ;
+    let destRot = Math.atan2(-rig.targetX, -rig.targetZ);
+
+    if (progress < 0.25) {
+      const t = progress / 0.25;
+      destX = rig.targetX + (edgeX - rig.targetX) * t;
+      destZ = rig.targetZ + (edgeZ - rig.targetZ) * t;
+      destRot = Math.atan2(edgeX - rig.targetX, edgeZ - rig.targetZ);
+      const swing = Math.sin(elapsed * 14) * 0.75;
+      rig.leftLeg.rotation.x = swing;
+      rig.rightLeg.rotation.x = -swing;
+    } else if (progress < 0.58) {
+      const t = (progress - 0.25) / 0.33;
+      destX = edgeX + (oppX - edgeX) * t;
+      destZ = edgeZ + (oppZ - edgeZ) * t;
+      destRot = Math.atan2(oppX - edgeX, oppZ - edgeZ);
+      rig.bodyGroup.position.y = Math.sin(t * Math.PI) * 1.95;
+      rig.leftArm.rotation.z = -1.25;
+      rig.rightArm.rotation.z = 1.25;
+      rig.leftLeg.rotation.x = -0.5;
+      rig.rightLeg.rotation.x = 0.45;
+    } else {
+      // Loop back around the fire side to seat
+      const t = (progress - 0.58) / 0.42;
+      if (t < 0.5) {
+        const u = t / 0.5;
+        destX = oppX + (sideX - oppX) * u;
+        destZ = oppZ + (sideZ - oppZ) * u;
+        destRot = Math.atan2(sideX - oppX, sideZ - oppZ);
+      } else {
+        const u = (t - 0.5) / 0.5;
+        destX = sideX + (rig.targetX - sideX) * u;
+        destZ = sideZ + (rig.targetZ - sideZ) * u;
+        destRot = Math.atan2(rig.targetX - sideX, rig.targetZ - sideZ);
+      }
+      const swing = Math.sin(elapsed * 14) * 0.75;
+      rig.leftLeg.rotation.x = swing;
+      rig.rightLeg.rotation.x = -swing;
+    }
+
+    rig.root.position.x += (destX - rig.root.position.x) * Math.min(1, delta * 12);
+    rig.root.position.z += (destZ - rig.root.position.z) * Math.min(1, delta * 12);
+    rig.root.rotation.y = lerpAngle(rig.root.rotation.y, destRot, Math.min(1, delta * 14));
+    return;
+  }
+
+  // Standard movement & rotation toward target
+  const dx = rig.targetX - rig.root.position.x;
+  const dz = rig.targetZ - rig.root.position.z;
+  const dist = Math.hypot(dx, dz);
+
+  rig.root.position.x += dx * lerpAlpha;
+  rig.root.position.z += dz * lerpAlpha;
+  rig.root.rotation.y = lerpAngle(rig.root.rotation.y, rig.targetRotY, lerpAlpha);
 
   if (rig.state.dancing) {
     rig.bodyGroup.position.y = Math.abs(Math.sin(elapsed * 7 + rig.state.seatIndex)) * 0.2;
@@ -334,20 +697,28 @@ export function animateAvatarRig(rig: AvatarRig, elapsed: number, delta: number)
     return;
   }
 
-  if (rig.state.seated && activeAction !== 'pee') {
+  if (rig.state.seated) {
     rig.bodyGroup.position.y = -0.14;
     rig.leftLeg.rotation.x = -Math.PI / 2.2;
     rig.rightLeg.rotation.x = -Math.PI / 2.2;
-    if (activeAction === 'throw_wood' || activeAction === 'fan_grill' || activeAction === 'simit') {
+
+    if (activeAction === 'heat_item') {
+      rig.rightArm.rotation.x = -1.25;
+      rig.heldGroup.position.set(0.38, 0.85, 0.56);
+      rig.heldGroup.rotation.x = -0.35;
+    } else if (activeAction === 'consume_item') {
+      rig.rightArm.rotation.x = -1.6 + Math.sin(elapsed * 12) * 0.25;
+      rig.heldGroup.position.set(0.24, 1.15, 0.32);
+    } else if (activeAction === 'throw_wood' || activeAction === 'simit') {
       rig.rightArm.rotation.x = -1.1 + Math.sin(elapsed * 14) * 0.5;
     } else {
       rig.leftArm.rotation.x = -0.45;
-      rig.rightArm.rotation.x = -0.45;
+      rig.rightArm.rotation.x = rig.state.heldItem ? -0.85 : -0.45;
     }
     return;
   }
 
-  if (dist > 0.04 || activeAction === 'pee') {
+  if (dist > 0.04) {
     const swing = Math.sin(elapsed * 10) * 0.6;
     rig.leftLeg.rotation.x = swing;
     rig.rightLeg.rotation.x = -swing;

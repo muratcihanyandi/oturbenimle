@@ -52,6 +52,8 @@ export class RoomHud {
   private isSeated = true;
   private djMuted = false;
   private currentDjVideoId = '';
+  private heldItemLabel: string | null = null;
+  private heldItemHeated = false;
   private activeCinema: CinemaState | null = null;
   private cinemaJoined = false;
   private lastScreenBounds: ScreenBounds | null = null;
@@ -95,6 +97,8 @@ export class RoomHud {
     const self = this.players.find((p) => p.id === snapshot.selfId);
     this.isDancing = self?.dancing ?? snapshot.env === 'club';
     this.isSeated = self?.seated ?? true;
+    this.heldItemLabel = self?.heldItem ?? null;
+    this.heldItemHeated = Boolean(self?.heldHeated);
 
     this.topHud.classList.remove('hidden');
     this.bottomBar.classList.remove('hidden');
@@ -161,6 +165,14 @@ export class RoomHud {
   setSeated(seated: boolean): void {
     this.isSeated = seated;
     this.updateStandButton();
+  }
+
+  setHeldItem(heldItem: string | null, heated: boolean): void {
+    this.heldItemLabel = heldItem;
+    this.heldItemHeated = heated;
+    if (this.currentSnapshot) {
+      this.renderActionButtons(this.currentSnapshot.env);
+    }
   }
 
   private updateStandButton(): void {
@@ -504,7 +516,15 @@ export class RoomHud {
       `;
     }
 
-    this.actionButtons.innerHTML = common + extras;
+    let heldControls = '';
+    if (this.heldItemLabel) {
+      if (env === 'campfire' && !this.heldItemHeated) {
+        heldControls += `<button type="button" id="btn-heat-item" class="action-pill bg-orange-600 text-white">🔥 Ateşte Isıt</button>`;
+      }
+      heldControls += `<button type="button" id="btn-consume-item" class="action-pill bg-emerald-600 text-white">😋 Ye / İç</button>`;
+    }
+
+    this.actionButtons.innerHTML = common + extras + heldControls;
 
     document.getElementById('btn-toggle-menu')?.addEventListener('click', () => this.openMenuModal());
     document.getElementById('btn-toggle-teleport')?.addEventListener('click', () => this.openTeleportModal());
@@ -515,6 +535,8 @@ export class RoomHud {
     document.getElementById('btn-beach-fish')?.addEventListener('click', () => this.callbacks.onAction('fish'));
     document.getElementById('btn-beach-simit')?.addEventListener('click', () => this.callbacks.onAction('simit'));
     document.getElementById('btn-club-dance')?.addEventListener('click', () => this.callbacks.onAction('dance_toggle'));
+    document.getElementById('btn-heat-item')?.addEventListener('click', () => this.callbacks.onAction('heat_item'));
+    document.getElementById('btn-consume-item')?.addEventListener('click', () => this.callbacks.onAction('consume_item'));
   }
 
   private openMenuModal(): void {

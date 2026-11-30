@@ -114,14 +114,84 @@ function createPineTree(scale = 1): THREE.Group {
 
 function createTent(colorHex: number): THREE.Group {
   const tent = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.ConeGeometry(1.55, 1.75, 4),
-    new THREE.MeshLambertMaterial({ color: colorHex, flatShading: true })
+  const bodyMat = new THREE.MeshLambertMaterial({ color: colorHex, flatShading: true });
+  const trimMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc, flatShading: true });
+  const poleMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+  const darkInnerMat = new THREE.MeshBasicMaterial({ color: 0x1e1b18 });
+  const lanternGlowMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+  // Ground tarp / mat
+  const mat = new THREE.Mesh(
+    new THREE.BoxGeometry(2.35, 0.06, 2.75),
+    new THREE.MeshLambertMaterial({ color: 0x1e293b })
   );
-  body.position.y = 0.87;
-  body.rotation.y = Math.PI / 4;
+  mat.position.y = 0.03;
+  mat.receiveShadow = true;
+  tent.add(mat);
+
+  // Triangular prism tent body (extruded along Z)
+  const shape = new THREE.Shape();
+  shape.moveTo(-1.1, 0);
+  shape.lineTo(1.1, 0);
+  shape.lineTo(0, 1.55);
+  shape.closePath();
+
+  const bodyGeom = new THREE.ExtrudeGeometry(shape, { depth: 2.35, bevelEnabled: false });
+  bodyGeom.translate(0, 0.05, -1.175);
+  const body = new THREE.Mesh(bodyGeom, bodyMat);
   body.castShadow = true;
+  body.receiveShadow = true;
   tent.add(body);
+
+  // Ridge pole & front/back upright poles
+  const ridgePole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.55, 6), poleMat);
+  ridgePole.rotation.x = Math.PI / 2;
+  ridgePole.position.set(0, 1.6, 0);
+  tent.add(ridgePole);
+
+  for (const pz of [-1.2, 1.2]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.62, 6), poleMat);
+    pole.position.set(0, 0.81, pz);
+    tent.add(pole);
+  }
+
+  // Front dark interior entrance + warm lantern glow inside
+  const doorShape = new THREE.Shape();
+  doorShape.moveTo(-0.55, 0);
+  doorShape.lineTo(0.55, 0);
+  doorShape.lineTo(0, 1.12);
+  doorShape.closePath();
+  const doorMesh = new THREE.Mesh(new THREE.ShapeGeometry(doorShape), darkInnerMat);
+  doorMesh.position.set(0, 0.06, 1.185);
+  tent.add(doorMesh);
+
+  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), lanternGlowMat);
+  lantern.position.set(0, 0.42, 1.17);
+  tent.add(lantern);
+
+  // Rolled-back entrance flaps
+  for (const fx of [-1, 1]) {
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.0, 0.08), trimMat);
+    flap.position.set(fx * 0.46, 0.56, 1.21);
+    flap.rotation.z = fx * 0.42;
+    flap.castShadow = true;
+    tent.add(flap);
+  }
+
+  // Corner pegs
+  const pegGeo = new THREE.CylinderGeometry(0.025, 0.015, 0.22, 5);
+  for (const [px, pz] of [
+    [-1.25, -1.25],
+    [1.25, -1.25],
+    [-1.25, 1.25],
+    [1.25, 1.25],
+  ]) {
+    const peg = new THREE.Mesh(pegGeo, poleMat);
+    peg.position.set(px, 0.1, pz);
+    peg.rotation.z = px < 0 ? 0.35 : -0.35;
+    tent.add(peg);
+  }
+
   return tent;
 }
 
@@ -432,16 +502,16 @@ export function buildCampfireScene(): CampfireSceneHandle {
 
   // Tents & Pine Trees
   const tentColors = [0xdc2626, 0xeab308, 0x2563eb, 0x9333ea];
-  const tentCoords: Array<[number, number, number]> = [
-    [-7.5, -3.8, 0.6],
-    [-4.8, -7.2, 0.2],
-    [5.8, -6.5, -0.4],
-    [7.8, -2.5, -0.9],
+  const tentCoords: Array<[number, number]> = [
+    [-7.5, -3.8],
+    [-4.8, -7.2],
+    [5.8, -6.5],
+    [7.8, -2.5],
   ];
-  tentCoords.forEach(([tx, tz, ry], idx) => {
+  tentCoords.forEach(([tx, tz], idx) => {
     const t = createTent(tentColors[idx % tentColors.length]);
     t.position.set(tx, 0, tz);
-    t.rotation.y = ry;
+    t.rotation.y = Math.atan2(-tx, -tz);
     group.add(t);
   });
 

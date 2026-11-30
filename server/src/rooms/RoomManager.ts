@@ -629,7 +629,7 @@ export class RoomManager {
       this.decayCampfire(room, now);
       room.grillLevel = Math.min(1.0, room.grillLevel + 0.28);
       player.action = 'fan_grill';
-      player.actionUntil = now + 2200;
+      player.actionUntil = now + 4200;
       broadcasts.push({
         roomId: room.id,
         event: 'room:action',
@@ -656,7 +656,7 @@ export class RoomManager {
 
     if (action === 'jump_fire' && room.env === 'campfire') {
       player.action = 'jump_fire';
-      player.actionUntil = now + 1800;
+      player.actionUntil = now + 3400;
       broadcasts.push({
         roomId: room.id,
         event: 'room:action',
@@ -672,7 +672,7 @@ export class RoomManager {
 
     if (action === 'pee' && room.env === 'campfire') {
       player.action = 'pee';
-      player.actionUntil = now + 5000;
+      player.actionUntil = now + 5200;
       broadcasts.push({
         roomId: room.id,
         event: 'room:action',
@@ -777,6 +777,8 @@ export class RoomManager {
       const isTreat = Boolean(payload.treatPartner && item.canTreat && partner);
       const receiver = isTreat && partner ? partner : player;
       receiver.heldItem = `${item.emoji} ${item.name}`;
+      receiver.heldItemId = item.id;
+      receiver.heldHeated = false;
 
       broadcasts.push({
         roomId: room.id,
@@ -800,6 +802,62 @@ export class RoomManager {
         roomId: room.id,
         event: 'room:system',
         payload: this.makeSystemEvent(sysText, 'action'),
+      });
+      return broadcasts;
+    }
+
+    if (action === 'consume_item' && player.heldItem) {
+      const consumed = player.heldItem;
+      const wasHeated = Boolean(player.heldHeated);
+      player.heldItem = null;
+      player.heldItemId = null;
+      player.heldHeated = false;
+      player.action = 'consume_item';
+      player.actionUntil = now + 1800;
+
+      broadcasts.push({
+        roomId: room.id,
+        event: 'room:action',
+        payload: {
+          playerId: player.id,
+          nickname: player.nickname,
+          action,
+          itemLabel: consumed,
+          until: player.actionUntil,
+          meta: { heated: wasHeated },
+        } satisfies ActionBroadcast,
+      });
+      const verb = wasHeated ? 'afiyetle tüketti (sıcacık!)' : 'afiyetle tüketti!';
+      broadcasts.push({
+        roomId: room.id,
+        event: 'room:system',
+        payload: this.makeSystemEvent(`😋 ${player.nickname} ${consumed} ${verb}`, 'action'),
+      });
+      return broadcasts;
+    }
+
+    if (action === 'heat_item' && room.env === 'campfire' && player.heldItem) {
+      player.heldHeated = true;
+      player.action = 'heat_item';
+      player.actionUntil = now + 2600;
+
+      broadcasts.push({
+        roomId: room.id,
+        event: 'room:action',
+        payload: {
+          playerId: player.id,
+          nickname: player.nickname,
+          action,
+          itemId: player.heldItemId ?? undefined,
+          itemLabel: player.heldItem,
+          until: player.actionUntil,
+          meta: { heated: true },
+        } satisfies ActionBroadcast,
+      });
+      broadcasts.push({
+        roomId: room.id,
+        event: 'room:system',
+        payload: this.makeSystemEvent(`🔥 ${player.nickname} elindeki ${player.heldItem} ürününü ateşte ısıttı!`, 'action'),
       });
       return broadcasts;
     }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { BoardStroke, CampfireStatus, CinemaState, EnvironmentId, PlayerState } from '@shared/types';
-import { AvatarRig, animateAvatarRig, buildAvatarRig, showSpeechBubble } from './AvatarBuilder';
+import { AvatarRig, animateAvatarRig, buildAvatarRig, rebuildHeldItemProp, showSpeechBubble } from './AvatarBuilder';
 import { BeachSceneHandle, buildBeachScene } from './environments/BeachScene';
 import { CafeSceneHandle, buildCafeScene } from './environments/CafeScene';
 import { CampfireSceneHandle, ScreenBounds, buildCampfireScene } from './environments/CampfireScene';
@@ -266,7 +266,8 @@ export class SceneManager {
     action: string,
     until?: number,
     meta?: Record<string, string | number | boolean>,
-    heldItem?: string
+    heldItem?: string,
+    heldItemId?: string
   ): void {
     const rig = this.avatars.get(playerId);
     if (rig) {
@@ -276,9 +277,31 @@ export class SceneManager {
         rig.state.seated = meta.seated;
       } else if (action === 'order_item' && heldItem) {
         rig.state.heldItem = heldItem;
+        rig.state.heldItemId = heldItemId ?? null;
+        rig.state.heldHeated = false;
+        rebuildHeldItemProp(rig);
+      } else if (action === 'heat_item') {
+        rig.state.heldHeated = true;
+        rebuildHeldItemProp(rig);
+        if (until) {
+          rig.state.action = action;
+          rig.state.actionUntil = until;
+          rig.actionDurationMs = Math.max(500, until - Date.now());
+        }
+      } else if (action === 'consume_item') {
+        rig.state.heldItem = null;
+        rig.state.heldItemId = null;
+        rig.state.heldHeated = false;
+        rebuildHeldItemProp(rig);
+        if (until) {
+          rig.state.action = action;
+          rig.state.actionUntil = until;
+          rig.actionDurationMs = Math.max(500, until - Date.now());
+        }
       } else if (until) {
         rig.state.action = action;
         rig.state.actionUntil = until;
+        rig.actionDurationMs = Math.max(500, until - Date.now());
       }
       if (action === 'pee') {
         showSpeechBubble(rig, 'Bi dakka geliyorum 🌲', 4500);

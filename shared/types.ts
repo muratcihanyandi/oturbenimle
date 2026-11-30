@@ -10,7 +10,9 @@ export type PlayerActionType =
   | 'stand_toggle'
   | 'fish'
   | 'simit'
-  | 'order_item';
+  | 'order_item'
+  | 'consume_item'
+  | 'heat_item';
 
 export interface PlayerState {
   id: string;
@@ -23,6 +25,8 @@ export interface PlayerState {
   seated: boolean;
   dancing: boolean;
   heldItem: string | null;
+  heldItemId?: string | null;
+  heldHeated?: boolean;
   action: string | null;
   actionUntil: number;
 }
